@@ -11,6 +11,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
+import 'pro_service.dart';
 
 /// Google ke official test IDs debug mode mein, release mein tumhare real IDs.
 class AdIds {
@@ -66,9 +67,28 @@ class AdManager with WidgetsBindingObserver {
     if (_initialized) return;
     _initialized = true;
     WidgetsBinding.instance.addObserver(this);
-    _loadAppOpen();
-    _loadRewarded(RewardKind.scan);
-    _loadRewarded(RewardKind.chat);
+    ProService.instance.addListener(_onProChanged);
+    if (!ProService.instance.isPro) {
+      _loadAppOpen();
+      _loadRewarded(RewardKind.scan);
+      _loadRewarded(RewardKind.chat);
+    }
+  }
+
+  void _onProChanged() {
+    if (ProService.instance.isPro) {
+      _appOpenAd?.dispose();
+      _appOpenAd = null;
+      for (final ad in _rewarded.values) {
+        ad?.dispose();
+      }
+      _rewarded.clear();
+      _rewardedLoading.clear();
+    } else if (_initialized) {
+      _loadAppOpen();
+      _loadRewarded(RewardKind.scan);
+      _loadRewarded(RewardKind.chat);
+    }
   }
 
   /// Permission dialog (camera, notifications) app ko pause/resume karwata hai,
@@ -93,7 +113,9 @@ class AdManager with WidgetsBindingObserver {
   // ======================= APP OPEN =======================
 
   void _loadAppOpen() {
-    if (_appOpenLoading || _appOpenAd != null) return;
+    if (ProService.instance.isPro || _appOpenLoading || _appOpenAd != null) {
+      return;
+    }
     _appOpenLoading = true;
     AppOpenAd.load(
       adUnitId: AdIds.appOpen,
@@ -121,6 +143,8 @@ class AdManager with WidgetsBindingObserver {
   /// Cold start (splash ke baad) aur resume dono jagah yehi call hoti hai.
   void showAppOpenIfAvailable() {
     final now = DateTime.now();
+
+    if (ProService.instance.isPro) return;
 
     if (_isShowingFullScreenAd) return;
 
@@ -170,7 +194,11 @@ class AdManager with WidgetsBindingObserver {
       k == RewardKind.scan ? AdIds.rewardedScan : AdIds.rewardedChat;
 
   void _loadRewarded(RewardKind k) {
-    if (_rewardedLoading.contains(k) || _rewarded[k] != null) return;
+    if (ProService.instance.isPro ||
+        _rewardedLoading.contains(k) ||
+        _rewarded[k] != null) {
+      return;
+    }
     _rewardedLoading.add(k);
     RewardedAd.load(
       adUnitId: _rewardedId(k),
@@ -190,6 +218,7 @@ class AdManager with WidgetsBindingObserver {
   }
 
   bool isRewardedReady(RewardKind k) {
+    if (ProService.instance.isPro) return false;
     final ready = _rewarded[k] != null;
     if (!ready) _loadRewarded(k); // pichla load fail hua to dobara try
     return ready;
@@ -200,6 +229,7 @@ class AdManager with WidgetsBindingObserver {
   ///   if (r == RewardResult.dismissed) return;   // allow nahi
   ///   // earned ya unavailable -> aage badho
   Future<RewardResult> showRewarded(RewardKind k) async {
+    if (ProService.instance.isPro) return RewardResult.unavailable;
     final ad = _rewarded[k];
     if (ad == null) {
       _loadRewarded(k); // agli baar ke liye
@@ -262,12 +292,23 @@ class _ScreenBannerAdState extends State<ScreenBannerAd> {
   @override
   void initState() {
     super.initState();
+    ProService.instance.addListener(_onProChanged);
+    if (!ProService.instance.isPro) _load();
+  }
+
+  void _load() {
+    if (_ad != null || ProService.instance.isPro) return;
     _ad = BannerAd(
       adUnitId: AdIds.bannerScreens,
       size: AdSize.banner,
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (_) {
+          if (ProService.instance.isPro) {
+            _ad?.dispose();
+            _ad = null;
+            return;
+          }
           if (mounted) setState(() => _loaded = true);
         },
         onAdFailedToLoad: (ad, e) {
@@ -284,14 +325,29 @@ class _ScreenBannerAdState extends State<ScreenBannerAd> {
     )..load();
   }
 
+  void _onProChanged() {
+    if (!mounted) return;
+    if (ProService.instance.isPro) {
+      _ad?.dispose();
+      setState(() {
+        _ad = null;
+        _loaded = false;
+      });
+    } else {
+      setState(_load);
+    }
+  }
+
   @override
   void dispose() {
+    ProService.instance.removeListener(_onProChanged);
     _ad?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (ProService.instance.isPro) return const SizedBox.shrink();
     final ad = _ad;
     if (!_loaded || ad == null) return const SizedBox.shrink();
     return SizedBox(

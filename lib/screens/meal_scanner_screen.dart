@@ -9,7 +9,10 @@ import '../core/app_strings.dart';
 import '../services/ai_service.dart';
 import '../services/ad_manager.dart';
 import '../services/open_food_facts_service.dart';
+import '../services/pro_service.dart';
+import '../services/scan_quota_service.dart';
 import '../widgets/medical_disclaimer.dart';
+import 'paywall_screen.dart';
 import 'dart:math' show min;
 
 class MealScannerScreen extends StatefulWidget {
@@ -44,6 +47,56 @@ class _MealScannerScreenState extends State<MealScannerScreen>
     _pulseAnim = Tween<double>(begin: 0.94, end: 1.06).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+  }
+
+  // Free plan ka daily scan limit. Pro par koi limit nahi.
+  Future<bool> _passScanLimit() async {
+    if (ProService.instance.isPro) return true;
+    try {
+      if (await ScanQuotaService.instance.remaining() > 0) return true;
+    } catch (_) {
+      return true; // Firestore offline: feature block na karo
+    }
+    if (!mounted) return false;
+    final goPro = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: FitGenieTheme.card,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: Text(AppStrings.get('pro_scan_limit_title')),
+        content: Text(
+          AppStrings.get('pro_scan_limit_body',
+              params: {'count': '${ScanQuotaService.dailyFree}'}),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppStrings.get('pro_not_now')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(AppStrings.get('pro_upgrade_cta')),
+          ),
+        ],
+      ),
+    );
+    if (goPro == true && mounted) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PaywallScreen()),
+      );
+      if (ProService.instance.isPro) return true;
+    }
+    return false;
+  }
+
+  Future<void> _consumeScanQuota() async {
+    if (ProService.instance.isPro) return;
+    try {
+      await ScanQuotaService.instance.tryConsume();
+    } catch (e) {
+      debugPrint('Scan quota update failed: $e');
+    }
   }
 
   // Ad ready na ho (No fill) to scan free. Warna opt-in dialog, phir rewarded.
@@ -118,6 +171,10 @@ class _MealScannerScreenState extends State<MealScannerScreen>
 
     // Har naye photo par ek ad; analysis fail hone par retry mein dobara nahi
     if (!_scanUnlocked) {
+      if (!await _passScanLimit()) {
+        if (mounted) setState(() => _selectedImage = null);
+        return;
+      }
       if (!await _passAdGate()) {
         if (mounted) setState(() => _selectedImage = null);
         return;
@@ -136,6 +193,7 @@ class _MealScannerScreenState extends State<MealScannerScreen>
       debugPrint('Starting image analysis...');
       final analysis = await _aiService.analyzeMealPhoto(_selectedImage!);
       debugPrint('Analysis complete: ${analysis.foodName}');
+      await _consumeScanQuota();
 
       if (mounted) {
         setState(() {

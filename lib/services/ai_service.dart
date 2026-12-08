@@ -9,6 +9,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../core/app_strings.dart';
 import '../core/language_provider.dart';
+import 'pro_service.dart';
 
 class AIService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -33,17 +34,11 @@ class AIService {
     final user = FirebaseAuth.instance.currentUser;
     if (user == null) return null;
 
-    String token;
-    try {
-      token = await user.getIdToken() ?? '';
-    } catch (e) {
-      debugPrint('⚠️ Token error: $e');
-      return null;
-    }
-    if (token.isEmpty) return null;
-
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
+        // Retry par token force-refresh hota hai (expired token / ghalat auth).
+        final token = await user.getIdToken(attempt > 0) ?? '';
+        if (token.isEmpty) return null;
         final res = await http
             .post(
               Uri.parse(_proxyUrl),
@@ -71,7 +66,11 @@ class AIService {
 
         debugPrint('⚠️ Proxy failed: ${res.statusCode} ${res.body}');
         final retryable = res.statusCode == 429 || res.statusCode >= 500;
-        if (!retryable) return null;
+        // Worker ne Pro/entitlement ki wajah se roka (webhook abhi pahuncha
+        // nahi ho sakta) to sync karwa kar ek dafa dobara try karo.
+        final entitlement = res.statusCode == 402 || res.statusCode == 403;
+        if (entitlement) await ProService.instance.refresh();
+        if (!retryable && !entitlement) return null;
       } catch (e) {
         debugPrint('⚠️ Proxy error: $e');
       }

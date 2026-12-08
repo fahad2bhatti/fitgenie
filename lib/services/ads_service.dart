@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
 import 'ad_manager.dart';
+import 'pro_service.dart';
 
 class AdsService {
   AdsService._();
@@ -75,6 +76,7 @@ class AdsService {
   static const _maxInterstitialsPerSession = 3;
 
   void loadInterstitialAd() {
+    if (ProService.instance.isPro) return;
     if (_isInterstitialLoading || _interstitialAd != null) return;
     _isInterstitialLoading = true;
 
@@ -96,6 +98,10 @@ class AdsService {
   }
 
   void showInterstitialAd({void Function()? onDismissed}) {
+    if (ProService.instance.isPro) {
+      onDismissed?.call();
+      return;
+    }
     final now = DateTime.now();
     final capped =
         now.difference(_lastInterstitialShown) < _minGapBetweenInterstitials ||
@@ -198,6 +204,7 @@ class AdsService {
   static const _appOpenExpiry = Duration(hours: 4);
 
   void loadAppOpenAd() {
+    if (ProService.instance.isPro) return;
     AppOpenAd.load(
       adUnitId: appOpenAdUnitId,
       request: const AdRequest(),
@@ -214,6 +221,7 @@ class AdsService {
   }
 
   void showAppOpenAdIfAvailable() {
+    if (ProService.instance.isPro) return;
     final ad = _appOpenAd;
     if (ad == null || _appOpenLoadedAt == null) {
       loadAppOpenAd();

@@ -64,16 +64,26 @@ if [ "$SKIP_CHECKS" = 0 ]; then
   ok "analyze: koi error nahi"
 fi
 
+# 4b) RevenueCat public SDK key build-time define ke through jata hai
+DEFINE=""
+if [ -n "${REVENUECAT_ANDROID_API_KEY:-}" ]; then
+  DEFINE="--dart-define=REVENUECAT_ANDROID_API_KEY=$REVENUECAT_ANDROID_API_KEY"
+  ok "RevenueCat SDK key mil gayi"
+else
+  echo "⚠️  REVENUECAT_ANDROID_API_KEY set nahi hai — is bundle mein Pro purchases disabled honge."
+  echo "   Export karke chalao: REVENUECAT_ANDROID_API_KEY=... ./build_release.sh"
+fi
+
 # 5) build
 echo "🏗️  flutter build appbundle --release ..."
-flutter build appbundle --release
+flutter build appbundle --release $DEFINE
 AAB=build/app/outputs/bundle/release/app-release.aab
 [ -f "$AAB" ] || fail "AAB nahi bana ($AAB)."
 
 APK=""
 if [ "$WANT_APK" = 1 ]; then
   echo "🏗️  flutter build apk --release ..."
-  flutter build apk --release
+  flutter build apk --release $DEFINE
   APK=build/app/outputs/flutter-apk/app-release.apk
 fi
 

@@ -10,7 +10,15 @@ service cloud.firestore {
     // (goals, weightLogs, dailyLogs, entries, workouts, customWorkouts,
     //  recentFoods, savedMeals, aiChats, settings, ...)
     match /users/{userId} {
-      allow read, write: if isOwner(userId);
+      allow read: if isOwner(userId);
+      allow delete: if isOwner(userId);
+
+      // Pro entitlement sirf RevenueCat webhook (Admin SDK) likh sakta hai.
+      // Client na create par subscription daal sakta hai, na update se badal sakta hai.
+      allow create: if isOwner(userId) &&
+        !request.resource.data.keys().hasAny(['subscription']);
+      allow update: if isOwner(userId) &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']);
 
       match /{document=**} {
         allow read, write: if isOwner(userId);
