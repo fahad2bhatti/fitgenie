@@ -192,6 +192,18 @@ All numbers should be integers. isHealthy should be boolean.''';
   // 🤖 MAIN CHAT FUNCTION
   // ==========================================
 
+  /// JSON-only completion through the Worker. Used by the Pro coach / meal
+  /// plan / weekly report features, which all parse strict JSON back.
+  /// Returns null when the Worker is unreachable (callers must not consume
+  /// quota then).
+  Future<String?> completeJson({
+    required String task,
+    required String prompt,
+  }) async {
+    if (!isConfigured) return null;
+    return _callProxy(task: task, prompt: prompt);
+  }
+
   Future<String> chat(
       {required String uid, required String userMessage}) async {
     debugPrint('🚀 AI Chat Started');

@@ -12,10 +12,12 @@ import '../core/app_strings.dart';
 import '../services/ai_service.dart';
 import '../services/pro_service.dart';
 import '../services/badge_service.dart';
+import '../services/workout_coach_service.dart';
 import '../domain/lift_math.dart';
 import '../data/exercise_data.dart';
 import '../data/workout_plans_data.dart';
 import 'muscle_group_exercises_screen.dart';
+import 'coach_screen.dart';
 import 'workout_plan_screen.dart';
 import 'paywall_screen.dart';
 import 'my_library_screen.dart';
@@ -81,6 +83,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             _buildQuickStartCard(),
             const SizedBox(height: 12),
             _buildWeekStrip(),
+            const SizedBox(height: 14),
+            _buildCoachCard(),
             const SizedBox(height: 26),
             _buildSectionLabel('', AppStrings.get('workout_muscle'), ''),
             const SizedBox(height: 10),
@@ -488,6 +492,83 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // 🤖 SMART WORKOUT COACH
+  // ============================================================
+  Widget _buildCoachCard() {
+    final isPro = ProService.instance.isPro;
+    return FGCard(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CoachScreen(userId: widget.userId)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: FitGenieTheme.ai.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.auto_awesome_rounded,
+                color: FitGenieTheme.ai, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        AppStrings.get('coach_title'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (!isPro) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color:
+                              FitGenieTheme.primary.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          AppStrings.get('pro_badge'),
+                          style: const TextStyle(
+                            color: FitGenieTheme.primary,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  AppStrings.get('coach_sub'),
+                  style: const TextStyle(
+                      color: FitGenieTheme.muted, fontSize: 12),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded,
+              size: 22, color: FitGenieTheme.muted),
+        ],
       ),
     );
   }
@@ -1133,6 +1214,42 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       });
     } catch (e) {
       debugPrint('Last weights error: $e');
+    }
+
+    await _applyCoachHints();
+  }
+
+  /// Pro: prefill the suggested next weight and show the reps target.
+  /// Free: only the last session's weight/reps, no suggestion.
+  Future<void> _applyCoachHints() async {
+    try {
+      final last = await WorkoutCoachService.instance.lastPerformance();
+      final isPro = ProService.instance.isPro;
+      final suggestions = isPro
+          ? await WorkoutCoachService.instance.overloadSuggestions()
+          : const <String, NextSetSuggestion>{};
+      if (!mounted) return;
+      setState(() {
+        for (final item in _items) {
+          if (item.doneSets > 0) continue;
+          final suggestion = suggestions[item.name];
+          final past = last[item.name];
+          if (isPro && suggestion != null) {
+            item.weight = suggestion.weight;
+            item.coachHint = AppStrings.get('coach_next_set', params: {
+              'weight': formatWeight(suggestion.weight),
+              'reps': '${suggestion.reps}',
+            });
+          } else if (past != null) {
+            item.coachHint = AppStrings.get('coach_last_session', params: {
+              'weight': formatWeight(past.topWeight),
+              'reps': '${past.topReps}',
+            });
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('Coach hints error: $e');
     }
   }
 
@@ -2014,6 +2131,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (item.coachHint != null && !item.isDone) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      item.coachHint!,
+                      style: const TextStyle(
+                        color: FitGenieTheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                   if (active && hasNotes) ...[
                     const SizedBox(height: 3),
                     Text(
@@ -2203,6 +2333,8 @@ class _WorkoutItem {
   final int restSeconds;
   final String? notes;
   double weight;
+  /// "Next: 82.5 kg × 9" (Pro) or "Last: 80 kg × 8" (free).
+  String? coachHint;
   int doneSets = 0;
 
   /// User ne "SKIP" dabaya
