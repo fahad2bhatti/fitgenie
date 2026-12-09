@@ -10,10 +10,12 @@ import '../widgets/fg_card.dart';
 import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import '../services/ai_service.dart';
+import '../services/pro_service.dart';
 import '../data/exercise_data.dart';
 import '../data/workout_plans_data.dart';
 import 'muscle_group_exercises_screen.dart';
 import 'workout_plan_screen.dart';
+import 'paywall_screen.dart';
 import 'my_library_screen.dart';
 import 'workout_detail_screen.dart';
 import '../widgets/active_set_sheet.dart';
@@ -501,26 +503,41 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       WorkoutPlansData.lowerBody,
       WorkoutPlansData.armsDay,
       WorkoutPlansData.cardioCore,
+      // Premium (Pro) programs free plans ke baad
+      ...WorkoutPlansData.getPremiumPlans(),
     ];
 
-    return SizedBox(
-      height: 150,
-      child: ListView.builder(
-        scrollDirection: Axis.horizontal,
-        itemCount: plans.length,
-        itemBuilder: (context, index) => _buildPlanCard(plans[index]),
+    // Pro status badalne par (purchase / expiry) lock foran update ho
+    return AnimatedBuilder(
+      animation: ProService.instance,
+      builder: (context, _) => SizedBox(
+        height: 172,
+        child: ListView.builder(
+          scrollDirection: Axis.horizontal,
+          itemCount: plans.length,
+          itemBuilder: (context, index) => _buildPlanCard(plans[index]),
+        ),
       ),
     );
   }
 
   Widget _buildPlanCard(WorkoutPlan plan) {
     final t = Theme.of(context).textTheme;
+    final locked = plan.isPremium && !ProService.instance.isPro;
 
     return Container(
       width: 200,
       margin: const EdgeInsets.only(right: 12),
       child: FGCard(
         onTap: () {
+          // Premium program: Pro nahi to paywall, warna normal plan screen
+          if (locked) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PaywallScreen()),
+            );
+            return;
+          }
           Navigator.push(
             context,
             MaterialPageRoute(
@@ -550,22 +567,55 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: FitGenieTheme.border),
-                  ),
-                  child: Text(
-                    '~${plan.estimatedMinutes} ${AppStrings.get('label_min').toUpperCase()}',
-                    style: const TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.6,
-                      color: FitGenieTheme.textSecondary,
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: FitGenieTheme.border),
+                      ),
+                      child: Text(
+                        '~${plan.estimatedMinutes} ${AppStrings.get('label_min').toUpperCase()}',
+                        style: const TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          letterSpacing: 0.6,
+                          color: FitGenieTheme.textSecondary,
+                        ),
+                      ),
                     ),
-                  ),
+                    const Spacer(),
+                    if (plan.isPremium)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 7, vertical: 3),
+                        decoration: BoxDecoration(
+                          color: FitGenieTheme.primary,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (locked) ...[
+                              const Icon(Icons.lock_rounded,
+                                  size: 10, color: FitGenieTheme.onPrimary),
+                              const SizedBox(width: 3),
+                            ],
+                            Text(
+                              AppStrings.get('pro_badge'),
+                              style: const TextStyle(
+                                color: FitGenieTheme.onPrimary,
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                letterSpacing: 0.8,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
                 const SizedBox(height: 10),
                 Text(

@@ -359,9 +359,12 @@ class AppStrings {
     'pro_not_now': 'Not now',
     'pro_scan_limit_title': 'Daily scan limit reached',
     'pro_scan_limit_body':
-        'Free plan includes {count} meal scans per day. Upgrade to Pro for unlimited scans, more AI coach messages and no ads.',
+        'Free plan includes {count} meal scans per day. Upgrade to Pro for {proCount} scans a day, more AI coach messages and no ads.',
+    'pro_scan_limit_pro_body':
+        'You have used all {count} Pro scans for today. Your scans reset tomorrow.',
+    'pro_ok': 'OK',
     'profile_pro_title': 'FitGenie Pro',
-    'profile_pro_sub_free': 'Upgrade for unlimited scans and no ads',
+    'profile_pro_sub_free': 'Upgrade for more scans, premium programs and no ads',
     'profile_pro_sub_active': 'Active — thanks for supporting FitGenie',
     'profile_customize_reminders': 'Customize your reminders',
     'profile_app_info': 'App info & version',
@@ -1417,10 +1420,13 @@ class AppStrings {
     'pro_not_now': 'Abhi nahi',
     'pro_scan_limit_title': 'Aaj ki scan limit poori ho gayi',
     'pro_scan_limit_body':
-        'Free plan mein rozana {count} meal scans milte hain. Pro lein to unlimited scans, zyada AI coach messages aur koi ads nahi.',
+        'Free plan mein rozana {count} meal scans milte hain. Pro lein to rozana {proCount} scans, zyada AI coach messages aur koi ads nahi.',
+    'pro_scan_limit_pro_body':
+        'Aaj ke {count} Pro scans poore ho gaye. Kal scans dobara mil jayenge.',
+    'pro_ok': 'Theek hai',
     'profile_pro_title': 'FitGenie Pro',
     'profile_pro_sub_free':
-        'Unlimited scans aur ads ke baghair app ke liye upgrade karein',
+        'Zyada scans, premium programs aur ads ke baghair app ke liye upgrade karein',
     'profile_pro_sub_active': 'Active — FitGenie support karne ka shukriya',
     'profile_customize_reminders': 'Apni reminders customize karein',
     'profile_app_info': 'App ki info aur version',
