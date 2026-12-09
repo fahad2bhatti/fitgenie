@@ -18,6 +18,7 @@ class WorkoutPlan {
   final List<PlanExercise> exercises;
   final List<String> targetMuscles;
   final String category; // push, pull, legs, upper, lower, full_body, cardio
+  final bool isPremium; // true = sirf FitGenie Pro users ke liye
 
   const WorkoutPlan({
     required this.id,
@@ -31,6 +32,7 @@ class WorkoutPlan {
     required this.exercises,
     required this.targetMuscles,
     required this.category,
+    this.isPremium = false,
   });
 
   int get totalSets {
@@ -724,6 +726,277 @@ class WorkoutPlansData {
   );
 
   // ==========================================
+  // 👑 PREMIUM (PRO) PROGRAMS — heavy training
+  // ==========================================
+  static const WorkoutPlan heavyPush = WorkoutPlan(
+    id: 'premium_heavy_push',
+    name: 'Heavy Push',
+    subtitle: 'Strength 5x5 — Chest + Shoulders + Triceps',
+    emoji: '👑',
+    color: 0xFFE53935,
+    difficulty: 'Advanced',
+    estimatedMinutes: 75,
+    description:
+        'Bhaari weight, kam reps, lambay rest. Pehle 2 lifts pe strength banao, phir accessories se volume poora karo.',
+    category: 'push',
+    isPremium: true,
+    targetMuscles: ['Chest', 'Front Delts', 'Side Delts', 'Triceps'],
+    exercises: [
+      PlanExercise(
+        exerciseId: 'chest_1', // Flat Bench Press
+        sets: 5,
+        reps: '5',
+        notes: 'Heavy — spotter ya safety rack use karo',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'shoulders_1', // Overhead Press
+        sets: 5,
+        reps: '5',
+        notes: 'Strict press — core tight',
+        restSeconds: 150,
+      ),
+      PlanExercise(
+        exerciseId: 'chest_2', // Incline Dumbbell Press
+        sets: 4,
+        reps: '8',
+        notes: 'Controlled negative — 2 sec neeche',
+        restSeconds: 120,
+      ),
+      PlanExercise(
+        exerciseId: 'triceps_4', // Close Grip Bench Press
+        sets: 4,
+        reps: '6',
+        notes: 'Triceps heavy movement',
+        restSeconds: 120,
+      ),
+      PlanExercise(
+        exerciseId: 'chest_9', // Chest Dips
+        sets: 3,
+        reps: '8',
+        notes: 'Bodyweight bhaari lage to waise hi karo',
+        restSeconds: 90,
+      ),
+      PlanExercise(
+        exerciseId: 'shoulders_3', // Lateral Raises
+        sets: 4,
+        reps: '12',
+        notes: 'Light weight — side delts ka volume',
+        restSeconds: 60,
+      ),
+    ],
+  );
+
+  static const WorkoutPlan heavyPull = WorkoutPlan(
+    id: 'premium_heavy_pull',
+    name: 'Heavy Pull',
+    subtitle: 'Strength 5x5 — Back + Biceps',
+    emoji: '👑',
+    color: 0xFF1E88E5,
+    difficulty: 'Advanced',
+    estimatedMinutes: 75,
+    description:
+        'Deadlift aur rows se bhaari back day. Form pehle, weight baad mein — lower back ka khayal rakho.',
+    category: 'pull',
+    isPremium: true,
+    targetMuscles: ['Lats', 'Upper Back', 'Lower Back', 'Biceps'],
+    exercises: [
+      PlanExercise(
+        exerciseId: 'back_7', // Deadlift
+        sets: 5,
+        reps: '5',
+        notes: 'Flat back, bar body ke qareeb',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'back_3', // Barbell Rows
+        sets: 5,
+        reps: '5',
+        notes: 'Torso 45° — jhatka nahi',
+        restSeconds: 150,
+      ),
+      PlanExercise(
+        exerciseId: 'back_1', // Pull-ups
+        sets: 4,
+        reps: '6',
+        notes: 'Full range — possible ho to extra weight lagao',
+        restSeconds: 120,
+      ),
+      PlanExercise(
+        exerciseId: 'back_6', // T-Bar Row
+        sets: 4,
+        reps: '8',
+        notes: 'Chest support ke saath squeeze',
+        restSeconds: 90,
+      ),
+      PlanExercise(
+        exerciseId: 'back_8', // Face Pulls
+        sets: 3,
+        reps: '15',
+        notes: 'Rear delts aur shoulder health',
+        restSeconds: 45,
+      ),
+      PlanExercise(
+        exerciseId: 'biceps_1', // Barbell Curls
+        sets: 4,
+        reps: '8',
+        notes: 'Strict — body swing nahi',
+        restSeconds: 75,
+      ),
+      PlanExercise(
+        exerciseId: 'biceps_3', // Hammer Curls
+        sets: 3,
+        reps: '10',
+        notes: 'Forearms aur brachialis',
+        restSeconds: 60,
+      ),
+    ],
+  );
+
+  static const WorkoutPlan heavyLegs = WorkoutPlan(
+    id: 'premium_heavy_legs',
+    name: 'Heavy Legs',
+    subtitle: 'Strength 5x5 — Quads + Hams + Glutes',
+    emoji: '👑',
+    color: 0xFF43A047,
+    difficulty: 'Advanced',
+    estimatedMinutes: 80,
+    description:
+        'Squat se start, RDL aur leg press se volume. Warm-up lamba rakho, depth pe samjhauta nahi.',
+    category: 'legs',
+    isPremium: true,
+    targetMuscles: ['Quads', 'Hamstrings', 'Glutes', 'Calves'],
+    exercises: [
+      PlanExercise(
+        exerciseId: 'legs_1', // Barbell Squats
+        sets: 5,
+        reps: '5',
+        notes: 'Parallel ya us se neeche — safety rack lazmi',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'legs_3', // Romanian Deadlift
+        sets: 4,
+        reps: '6',
+        notes: 'Hamstring stretch mehsoos karo',
+        restSeconds: 150,
+      ),
+      PlanExercise(
+        exerciseId: 'legs_2', // Leg Press
+        sets: 4,
+        reps: '8',
+        notes: 'Ghutne lock nahi',
+        restSeconds: 120,
+      ),
+      PlanExercise(
+        exerciseId: 'legs_9', // Bulgarian Split Squats
+        sets: 3,
+        reps: '8',
+        notes: 'Har leg pe — balance pe focus',
+        restSeconds: 90,
+      ),
+      PlanExercise(
+        exerciseId: 'legs_5', // Leg Curls
+        sets: 3,
+        reps: '10',
+        notes: 'Slow negative',
+        restSeconds: 75,
+      ),
+      PlanExercise(
+        exerciseId: 'legs_7', // Calf Raises
+        sets: 4,
+        reps: '12',
+        notes: 'Top pe pause',
+        restSeconds: 60,
+      ),
+      PlanExercise(
+        exerciseId: 'core_8', // Hanging Leg Raises
+        sets: 3,
+        reps: '10',
+        notes: 'Core finisher',
+        restSeconds: 60,
+      ),
+    ],
+  );
+
+  static const WorkoutPlan strengthFullBody = WorkoutPlan(
+    id: 'premium_strength_full_body',
+    name: 'Strength Full Body',
+    subtitle: 'Big lifts — poore jism ki strength',
+    emoji: '👑',
+    color: 0xFFFB8C00,
+    difficulty: 'Advanced',
+    estimatedMinutes: 85,
+    description:
+        'Squat, bench, row aur deadlift ek hi session mein. Hafte mein 2-3 baar, beech mein rest day zaroor rakho.',
+    category: 'full_body',
+    isPremium: true,
+    targetMuscles: ['Legs', 'Chest', 'Back', 'Shoulders', 'Core'],
+    exercises: [
+      PlanExercise(
+        exerciseId: 'legs_1', // Barbell Squats
+        sets: 5,
+        reps: '5',
+        notes: 'Pehla lift — fresh energy pe',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'chest_1', // Flat Bench Press
+        sets: 5,
+        reps: '5',
+        notes: 'Heavy — spotter ya safety rack',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'back_3', // Barbell Rows
+        sets: 5,
+        reps: '5',
+        notes: 'Bench ke weight ke qareeb rakho',
+        restSeconds: 150,
+      ),
+      PlanExercise(
+        exerciseId: 'shoulders_1', // Overhead Press
+        sets: 3,
+        reps: '5',
+        notes: 'Strict press',
+        restSeconds: 120,
+      ),
+      PlanExercise(
+        exerciseId: 'back_7', // Deadlift
+        sets: 3,
+        reps: '5',
+        notes: 'Form kharab ho to weight kam karo',
+        restSeconds: 180,
+      ),
+      PlanExercise(
+        exerciseId: 'back_1', // Pull-ups
+        sets: 3,
+        reps: '6',
+        notes: 'Full range',
+        restSeconds: 90,
+      ),
+      PlanExercise(
+        exerciseId: 'core_1', // Plank
+        sets: 3,
+        reps: '60 sec',
+        notes: 'Core tight — kamar neeche nahi',
+        restSeconds: 45,
+      ),
+    ],
+  );
+
+  // Premium programs — getAllPlans() mein shamil NAHI (woh sirf free plans hain,
+  // aur getTodaysPlan() ko free rakhna zaroori hai).
+  static List<WorkoutPlan> getPremiumPlans() {
+    return [
+      heavyPush,
+      heavyPull,
+      heavyLegs,
+      strengthFullBody,
+    ];
+  }
+
+  // ==========================================
   // 📋 GET ALL PLANS
   // ==========================================
   static List<WorkoutPlan> getAllPlans() {
@@ -742,7 +1015,8 @@ class WorkoutPlansData {
   // Get plan by ID
   static WorkoutPlan? getPlanById(String id) {
     try {
-      return getAllPlans().firstWhere((p) => p.id == id);
+      return [...getAllPlans(), ...getPremiumPlans()]
+          .firstWhere((p) => p.id == id);
     } catch (_) {
       return null;
     }

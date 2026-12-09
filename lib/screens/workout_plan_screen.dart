@@ -7,6 +7,8 @@ import '../core/app_strings.dart';
 import '../widgets/fg_card.dart';
 import '../data/workout_plans_data.dart';
 import '../data/exercise_data.dart';
+import '../services/pro_service.dart';
+import 'paywall_screen.dart';
 import 'workout_screen.dart' show ActiveWorkoutScreen;
 
 // ============================================================
@@ -322,6 +324,14 @@ class _WorkoutPlanScreenState extends State<WorkoutPlanScreen> {
       width: double.infinity,
       child: ElevatedButton.icon(
         onPressed: () {
+          // Premium plan ka dobara check: Pro expire ho jaye to start na ho
+          if (widget.plan.isPremium && !ProService.instance.isPro) {
+            Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const PaywallScreen()),
+            );
+            return;
+          }
           Navigator.push(
             context,
             MaterialPageRoute(

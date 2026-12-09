@@ -49,15 +49,37 @@ class _MealScannerScreenState extends State<MealScannerScreen>
     );
   }
 
-  // Free plan ka daily scan limit. Pro par koi limit nahi.
+  // Daily scan limit: free ko dailyFree, Pro ko dailyPro.
   Future<bool> _passScanLimit() async {
-    if (ProService.instance.isPro) return true;
     try {
       if (await ScanQuotaService.instance.remaining() > 0) return true;
     } catch (_) {
       return true; // Firestore offline: feature block na karo
     }
     if (!mounted) return false;
+
+    // Pro user ki bhi limit poori ho gayi: upsell nahi, bas batao
+    if (ProService.instance.isPro) {
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          backgroundColor: FitGenieTheme.card,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          title: Text(AppStrings.get('pro_scan_limit_title')),
+          content: Text(AppStrings.get('pro_scan_limit_pro_body',
+              params: {'count': '${ScanQuotaService.dailyPro}'})),
+          actions: [
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(AppStrings.get('pro_ok')),
+            ),
+          ],
+        ),
+      );
+      return false;
+    }
+
     final goPro = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -66,7 +88,10 @@ class _MealScannerScreenState extends State<MealScannerScreen>
         title: Text(AppStrings.get('pro_scan_limit_title')),
         content: Text(
           AppStrings.get('pro_scan_limit_body',
-              params: {'count': '${ScanQuotaService.dailyFree}'}),
+              params: {
+                'count': '${ScanQuotaService.dailyFree}',
+                'proCount': '${ScanQuotaService.dailyPro}',
+              }),
         ),
         actions: [
           TextButton(
@@ -91,7 +116,6 @@ class _MealScannerScreenState extends State<MealScannerScreen>
   }
 
   Future<void> _consumeScanQuota() async {
-    if (ProService.instance.isPro) return;
     try {
       await ScanQuotaService.instance.tryConsume();
     } catch (e) {
