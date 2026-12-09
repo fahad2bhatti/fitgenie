@@ -98,3 +98,7 @@ skills-lock.json
 .artifacts/
 *.zip
 android_old/
+brag-output-*/
+.agents/
+opencode.json
+package-lock.json
