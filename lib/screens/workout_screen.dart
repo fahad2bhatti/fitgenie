@@ -11,6 +11,8 @@ import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import '../services/ai_service.dart';
 import '../services/pro_service.dart';
+import '../services/badge_service.dart';
+import '../domain/lift_math.dart';
 import '../data/exercise_data.dart';
 import '../data/workout_plans_data.dart';
 import 'muscle_group_exercises_screen.dart';
@@ -992,6 +994,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   late final List<_WorkoutItem> _items;
   final List<Map<String, dynamic>> _loggedSets = [];
   final Map<String, double> _lastWeights = {};
+  /// Prior sets per exercise (PR / heavy-lift detection baseline).
+  final Map<String, List<SetLog>> _exerciseHistory = {};
+  String? _momentBadge;
+  Timer? _momentBadgeTimer;
   final ValueNotifier<int> _elapsed = ValueNotifier<int>(0);
 
   Timer? _ticker;
@@ -1018,6 +1024,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _momentBadgeTimer?.cancel();
     _elapsed.dispose();
     super.dispose();
   }
@@ -1106,8 +1113,13 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           if (s is! Map) continue;
           final name = s['exercise'];
           final w = s['weight'];
-          if (name is String && w is num && !_lastWeights.containsKey(name)) {
-            _lastWeights[name] = w.toDouble();
+          if (name is String && w is num) {
+            if (!_lastWeights.containsKey(name)) {
+              _lastWeights[name] = w.toDouble();
+            }
+            (_exerciseHistory[name] ??= []).add(SetLog.fromMap(
+              Map<String, dynamic>.from(s),
+            ));
           }
         }
       }
@@ -1330,6 +1342,23 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       'timestamp': DateTime.now().toIso8601String(),
     };
 
+    // PR / heavy-lift check against everything logged before this set.
+    final history = List<SetLog>.from(_exerciseHistory[item.name] ?? const []);
+    final record = liftRecord(history);
+    final freshSet = SetLog(
+      exercise: item.name,
+      weight: weight,
+      reps: repsNum,
+      timestamp: DateTime.now(),
+    );
+    final pr = detectPr(history: history, set: freshSet);
+    final heavy = isHeavyLift(weight, record.bestE1rm);
+    (_exerciseHistory[item.name] ??= []).add(freshSet);
+    if (pr.isPr || heavy) {
+      unawaited(BadgeService.instance.recordPr(heavy: heavy));
+      _showMomentBadge(pr, heavy, freshSet);
+    }
+
     item.weight = weight;
     item.doneSets++;
     item.setStartedAt = null; // agla set naye stopwatch se
@@ -1352,6 +1381,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         }),
       );
     }
+  }
+
+  /// Short banner shown at the exact set that earned it.
+  void _showMomentBadge(PrCheck pr, bool heavy, SetLog set) {
+    if (!mounted) return;
+    final parts = <String>[];
+    if (pr.isPr) {
+      parts.add(AppStrings.get('workout_new_pr'));
+      parts.add(AppStrings.get('workout_est_1rm', params: {
+        'value': formatWeight(set.estimatedOneRm),
+      }));
+    }
+    if (heavy) parts.add(AppStrings.get('workout_heavy_lift'));
+    if (parts.isEmpty) return;
+
+    setState(() => _momentBadge = parts.join(' · '));
+    _momentBadgeTimer?.cancel();
+    _momentBadgeTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _momentBadge = null);
+    });
   }
 
   void _showAddExerciseSheet() {
@@ -1499,6 +1548,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
 
     _ticker?.cancel();
+    // Achievement check for workout count, streak, volume, PR badges.
+    unawaited(BadgeService.instance.evaluate());
     if (!mounted) return;
     _showCompleteDialog(duration);
   }
@@ -1647,6 +1698,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             24,
           ),
           children: [
+            if (_momentBadge != null) _buildMomentBanner(),
             _buildSummary(),
             _buildCoachTip(),
             const SizedBox(height: 22),
@@ -1663,6 +1715,38 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           ],
         ),
         bottomNavigationBar: _buildBottomBar(),
+      ),
+    );
+  }
+
+  Widget _buildMomentBanner() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: FitGenieTheme.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(FitGenieTheme.radiusMD),
+          border:
+              Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.emoji_events_rounded,
+                color: FitGenieTheme.primary, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _momentBadge!,
+                style: const TextStyle(
+                  color: FitGenieTheme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

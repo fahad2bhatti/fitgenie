@@ -29,6 +29,7 @@ import 'screens/welcome_intro_screen.dart';
 // NEW IMPORTS - Phase 1 language system
 import 'core/hive_boxes.dart';
 import 'core/language_provider.dart';
+import 'core/app_navigator.dart';
 import 'screens/language_selection_screen.dart';
 
 Future<void> main() async {
@@ -112,6 +113,7 @@ class FitGenieApp extends StatelessWidget {
     return MaterialApp(
       title: 'FitGenie',
       debugShowCheckedModeBanner: false,
+      navigatorKey: appNavigatorKey,
       theme: FitGenieTheme.dark(),
       home: const AppEntry(),
     );
