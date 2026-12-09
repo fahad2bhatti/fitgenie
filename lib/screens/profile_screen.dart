@@ -7,8 +7,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/fitgenie_theme.dart';
+import '../core/legal_links.dart';
 import '../widgets/fg_card.dart';
 import '../services/image_service.dart';
 import '../services/pro_service.dart';
@@ -69,6 +71,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
     super.initState();
     _loadUserData();
     _checkGoogleFitStatus();
+    _loadProPrices();
+  }
+
+  /// Free users see the real store prices under the Pro card. Offerings are
+  /// cached by ProService, so opening the paywall afterwards costs nothing.
+  Future<void> _loadProPrices() async {
+    if (ProService.instance.isPro) return;
+    await ProService.instance.fetchOfferings();
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _openManageSubscription() async {
+    try {
+      final opened = await launchUrl(
+        Uri.parse(playStoreSubscriptionsUrl),
+        mode: LaunchMode.externalApplication,
+      );
+      if (!opened && mounted) {
+        AppSnackbar.showError(context, AppStrings.get('login_link_error'));
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnackbar.showError(context, AppStrings.get('login_link_error'));
+      }
+    }
   }
 
   Future<void> _loadUserData() async {
@@ -590,74 +617,156 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return AnimatedBuilder(
       animation: ProService.instance,
       builder: (context, _) {
-        final isPro = ProService.instance.isPro;
-        return FGCard(
-          onTap: () => Navigator.push(
-            context,
-            MaterialPageRoute(builder: (_) => const PaywallScreen()),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: FitGenieTheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Icon(
-                  isPro
-                      ? Icons.verified_rounded
-                      : Icons.workspace_premium_rounded,
-                  size: 22,
-                  color: FitGenieTheme.primary,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      AppStrings.get('profile_pro_title'),
-                      style: Theme.of(context).textTheme.titleMedium,
+        final pro = ProService.instance;
+        final isPro = pro.isPro;
+        final expires = pro.proExpiresAt;
+        final monthly = pro.monthlyPrice;
+        final yearly = pro.yearlyPrice;
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            FGCard(
+              onTap: isPro
+                  ? null
+                  : () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                            builder: (_) => const PaywallScreen()),
+                      ),
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: FitGenieTheme.primary.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
                     ),
-                    const SizedBox(height: 2),
-                    Text(
-                      AppStrings.get(isPro
-                          ? 'profile_pro_sub_active'
-                          : 'profile_pro_sub_free'),
-                      style: const TextStyle(
-                          color: FitGenieTheme.muted, fontSize: 12),
-                    ),
-                  ],
-                ),
-              ),
-              if (isPro)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: FitGenieTheme.primary,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    AppStrings.get('pro_badge'),
-                    style: const TextStyle(
-                      color: FitGenieTheme.onPrimary,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 1,
+                    child: Icon(
+                      isPro
+                          ? Icons.verified_rounded
+                          : Icons.workspace_premium_rounded,
+                      size: 22,
+                      color: FitGenieTheme.primary,
                     ),
                   ),
-                )
-              else
-                const Icon(Icons.arrow_forward_rounded,
-                    size: 18, color: FitGenieTheme.muted),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          AppStrings.get('profile_pro_title'),
+                          style: Theme.of(context).textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          isPro
+                              ? _proPlanLine(pro, expires)
+                              : AppStrings.get('profile_pro_sub_free'),
+                          style: const TextStyle(
+                              color: FitGenieTheme.muted, fontSize: 12),
+                        ),
+                      ],
+                    ),
+                  ),
+                  if (isPro)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: FitGenieTheme.primary,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        AppStrings.get('pro_badge'),
+                        style: const TextStyle(
+                          color: FitGenieTheme.onPrimary,
+                          fontSize: 10,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1,
+                        ),
+                      ),
+                    )
+                  else
+                    const Icon(Icons.arrow_forward_rounded,
+                        size: 18, color: FitGenieTheme.muted),
+                ],
+              ),
+            ),
+            if (isPro) ...[
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: _openManageSubscription,
+                  icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                  label: Text(AppStrings.get('pro_manage')),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: FitGenieTheme.textSecondary,
+                    side: const BorderSide(color: FitGenieTheme.border),
+                    minimumSize: const Size.fromHeight(42),
+                  ),
+                ),
+              ),
+            ] else if (monthly != null || yearly != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (monthly != null)
+                    _priceChip(AppStrings.get('pro_plan_monthly_price',
+                        params: {'price': monthly})),
+                  if (monthly != null && yearly != null)
+                    const SizedBox(width: 8),
+                  if (yearly != null)
+                    _priceChip(AppStrings.get('pro_plan_yearly_price',
+                        params: {'price': yearly})),
+                ],
+              ),
             ],
-          ),
+          ],
         );
       },
+    );
+  }
+
+  /// "Yearly · renews 12 Jan 2027" style line for Pro users.
+  String _proPlanLine(ProService pro, DateTime? expires) {
+    final planName = pro.isYearlyPlan
+        ? AppStrings.get('pro_yearly')
+        : AppStrings.get('pro_monthly');
+    if (expires == null) {
+      return '$planName · ${AppStrings.get('profile_pro_sub_active')}';
+    }
+    final date = DateFormat('d MMM yyyy').format(expires);
+    return '$planName · ${AppStrings.get(pro.willRenew ? 'profile_pro_renew' : 'profile_pro_expires', params: {'date': date})}';
+  }
+
+  Widget _priceChip(String label) {
+    return InkWell(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PaywallScreen()),
+      ),
+      borderRadius: BorderRadius.circular(999),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+          color: FitGenieTheme.primary.withValues(alpha: 0.10),
+          borderRadius: BorderRadius.circular(999),
+          border:
+              Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.35)),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: FitGenieTheme.primary,
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ),
     );
   }
 

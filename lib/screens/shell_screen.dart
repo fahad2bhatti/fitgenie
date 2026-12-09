@@ -7,7 +7,9 @@ import '../core/app_strings.dart';
 import '../services/ai_service.dart';
 import '../services/ad_manager.dart';
 import '../services/chat_quota_service.dart';
+import '../services/pro_service.dart';
 import 'dashboard_screen.dart';
+import 'paywall_screen.dart';
 import 'calories_screen.dart';
 import 'workout_screen.dart';
 import 'progress_screen.dart';
@@ -165,6 +167,7 @@ class _AICoachScreenState extends State<_AICoachScreen>
 
   final List<_ChatMessage> _messages = [];
   bool _isLoading = false;
+  int? _quotaLeft;
   late AnimationController _typingAnimationController;
 
   @override
@@ -175,6 +178,31 @@ class _AICoachScreenState extends State<_AICoachScreen>
       duration: const Duration(milliseconds: 1200),
     );
     _addWelcomeMessage();
+    _refreshQuotaChip();
+    ProService.instance.addListener(_onProChanged);
+  }
+
+  @override
+  void dispose() {
+    ProService.instance.removeListener(_onProChanged);
+    _typingAnimationController.dispose();
+    _controller.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _onProChanged() {
+    if (mounted) setState(() {});
+  }
+
+  /// "5/8 messages left today" chip in the app bar.
+  Future<void> _refreshQuotaChip() async {
+    try {
+      final left = await ChatQuotaService.instance.remaining();
+      if (mounted) setState(() => _quotaLeft = left);
+    } catch (_) {
+      // Offline: leave the chip hidden rather than show a wrong number.
+    }
   }
 
   /// Loading flag + typing animation ek saath (animation sirf tab chale jab zaroorat ho)
@@ -220,7 +248,8 @@ class _AICoachScreenState extends State<_AICoachScreen>
 
   Future<void> _offerChatBonus(String text) async {
     if (!mounted) return;
-    final watch = await showDialog<bool>(
+    // Two ways forward: earn 5 more messages with an ad, or go Pro.
+    final choice = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(AppStrings.get('ad_chat_limit_title')),
@@ -228,18 +257,39 @@ class _AICoachScreenState extends State<_AICoachScreen>
             params: {'count': '${ChatQuotaService.bonusPerAd}'})),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
+            onPressed: () => Navigator.pop(ctx, 'cancel'),
             child: Text(AppStrings.get('chat_cancel')),
           ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            style: FilledButton.styleFrom(minimumSize: const Size(96, 46)),
+            onPressed: () => Navigator.pop(ctx, 'pro'),
+            style: FilledButton.styleFrom(
+              backgroundColor: FitGenieTheme.primary,
+              foregroundColor: FitGenieTheme.onPrimary,
+              minimumSize: const Size(88, 46),
+            ),
+            child: Text(AppStrings.get('chat_go_pro')),
+          ),
+          OutlinedButton(
+            onPressed: () => Navigator.pop(ctx, 'ad'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size(88, 46)),
             child: Text(AppStrings.get('ad_watch')),
           ),
         ],
       ),
     );
-    if (watch != true || !mounted) return;
+    if (!mounted) return;
+
+    if (choice == 'pro') {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PaywallScreen()),
+      );
+      if (!mounted) return;
+      _refreshQuotaChip();
+      if (ProService.instance.isPro) await _sendMessage(text);
+      return;
+    }
+    if (choice != 'ad') return;
 
     final result = await AdManager.instance.showRewarded(RewardKind.chat);
     if (!mounted) return;
@@ -285,6 +335,7 @@ class _AICoachScreenState extends State<_AICoachScreen>
       await _offerChatBonus(userMessage);
       return;
     }
+    _refreshQuotaChip();
 
     String reply;
     try {
@@ -385,6 +436,7 @@ class _AICoachScreenState extends State<_AICoachScreen>
         ],
       ),
       actions: [
+        _buildQuotaChip(),
         IconButton(
           icon: const Icon(Icons.info_outline,
               color: FitGenieTheme.muted, size: 22),
@@ -401,6 +453,41 @@ class _AICoachScreenState extends State<_AICoachScreen>
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
         child: Container(height: 1, color: FitGenieTheme.border),
+      ),
+    );
+  }
+
+  /// "5/8 messages left today", or Unlimited for Pro.
+  Widget _buildQuotaChip() {
+    final isPro = ProService.instance.isPro;
+    final left = _quotaLeft;
+    if (!isPro && left == null) return const SizedBox.shrink();
+
+    final limit = ChatQuotaService.dailyFree;
+    final label = isPro
+        ? AppStrings.get('quota_unlimited_chat')
+        : AppStrings.get('quota_left_chat', params: {
+            'left': '${left! > limit ? limit : left}',
+            'limit': '$limit',
+          });
+
+    return Center(
+      child: Container(
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+        decoration: BoxDecoration(
+          color: FitGenieTheme.card,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(color: FitGenieTheme.border),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: FitGenieTheme.muted,
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       ),
     );
   }
@@ -795,13 +882,6 @@ class _AICoachScreenState extends State<_AICoachScreen>
     );
   }
 
-  @override
-  void dispose() {
-    _controller.dispose();
-    _scrollController.dispose();
-    _typingAnimationController.dispose();
-    super.dispose();
-  }
 }
 
 // ============ CHAT MESSAGE MODEL ============

@@ -6,9 +6,11 @@
 
 import 'package:flutter/material.dart';
 import 'package:purchases_flutter/purchases_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app/fitgenie_theme.dart';
 import '../core/app_strings.dart';
+import '../core/legal_links.dart';
 import '../services/pro_service.dart';
 import '../widgets/app_snackbar.dart';
 
@@ -23,8 +25,8 @@ class _PaywallScreenState extends State<PaywallScreen> {
   final ProService _pro = ProService.instance;
 
   bool _loading = true;
-  bool _failed = false;
   bool _restoring = false;
+  OfferingsError _error = OfferingsError.none;
   Offerings? _offerings;
   Package? _selected;
 
@@ -48,13 +50,13 @@ class _PaywallScreenState extends State<PaywallScreen> {
   Future<void> _load() async {
     setState(() {
       _loading = true;
-      _failed = false;
+      _error = OfferingsError.none;
     });
 
-    final offerings = await _pro.getOfferings();
+    final result = await _pro.fetchOfferings();
     if (!mounted) return;
 
-    final packages = offerings?.current?.availablePackages ?? const <Package>[];
+    final packages = result.packages;
     Package? selected;
     for (final p in packages) {
       if (p.packageType == PackageType.annual) {
@@ -73,10 +75,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
     if (selected == null && packages.isNotEmpty) selected = packages.first;
 
     setState(() {
-      _offerings = offerings;
+      _offerings = result.offerings;
       _selected = selected;
       _loading = false;
-      _failed = selected == null;
+      _error = selected == null ? result.error : OfferingsError.none;
     });
   }
 
@@ -102,6 +104,38 @@ class _PaywallScreenState extends State<PaywallScreen> {
     }
   }
 
+  /// Real saving of the yearly plan against 12 monthly payments, straight from
+  /// the store prices. Null when either price is missing or there is no saving.
+  int? _yearlySavingPercent() {
+    final packages =
+        _offerings?.current?.availablePackages ?? const <Package>[];
+    double? monthly;
+    double? annual;
+    for (final p in packages) {
+      if (p.packageType == PackageType.monthly) {
+        monthly = p.storeProduct.price;
+      } else if (p.packageType == PackageType.annual) {
+        annual = p.storeProduct.price;
+      }
+    }
+    if (monthly == null || annual == null || monthly <= 0) return null;
+    final full = monthly * 12;
+    if (annual >= full) return null;
+    final percent = ((full - annual) / full * 100).round();
+    return percent > 0 ? percent : null;
+  }
+
+  /// Trial label only when the store product really has an introductory offer.
+  String? _trialLabel(Package p) {
+    final intro = ProService.trialOfferOf(p);
+    if (intro == null) return null;
+    if (intro.periodUnit == PeriodUnit.day && intro.periodNumberOfUnits > 0) {
+      return AppStrings.get('pro_trial_badge',
+          params: {'count': '${intro.periodNumberOfUnits}'});
+    }
+    return AppStrings.get('pro_trial_badge_short');
+  }
+
   Future<void> _purchase() async {
     final pkg = _selected;
     if (pkg == null || _pro.isBusy || !_pro.canPurchase) return;
@@ -118,7 +152,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
       case PurchaseOutcome.cancelled:
         AppSnackbar.showInfo(context, AppStrings.get('pro_cancelled'));
       case PurchaseOutcome.failed:
-        AppSnackbar.showError(context, AppStrings.get('pro_unavailable'));
+        AppSnackbar.showError(context, AppStrings.get('pro_network_error'));
     }
   }
 
@@ -136,10 +170,24 @@ class _PaywallScreenState extends State<PaywallScreen> {
       }
     } catch (_) {
       if (mounted) {
-        AppSnackbar.showError(context, AppStrings.get('pro_unavailable'));
+        AppSnackbar.showError(context, AppStrings.get('pro_network_error'));
       }
     } finally {
       if (mounted) setState(() => _restoring = false);
+    }
+  }
+
+  Future<void> _openUrl(String url) async {
+    try {
+      final opened =
+          await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        AppSnackbar.showError(context, AppStrings.get('login_link_error'));
+      }
+    } catch (_) {
+      if (mounted) {
+        AppSnackbar.showError(context, AppStrings.get('login_link_error'));
+      }
     }
   }
 
@@ -161,7 +209,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
             ? _buildActiveState()
             : _loading
                 ? _buildLoadingState()
-                : _failed
+                : _selected == null
                     ? _buildUnavailableState()
                     : _buildOfferState(),
       ),
@@ -184,29 +232,38 @@ class _PaywallScreenState extends State<PaywallScreen> {
     );
   }
 
+  /// Two distinct failures: the plan simply is not sellable right now, or the
+  /// store could not be reached. Both offer Retry.
   Widget _buildUnavailableState() {
+    final isNetwork = _error == OfferingsError.network;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(FitGenieTheme.screenPadding),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_rounded,
-                size: 44, color: FitGenieTheme.muted),
+            Icon(
+              isNetwork ? Icons.cloud_off_rounded : Icons.schedule_rounded,
+              size: 44,
+              color: FitGenieTheme.muted,
+            ),
             const SizedBox(height: 16),
             Text(
-              AppStrings.get('pro_unavailable'),
+              AppStrings.get(isNetwork
+                  ? 'pro_network_error'
+                  : 'pro_unavailable_offerings'),
               textAlign: TextAlign.center,
               style: const TextStyle(color: FitGenieTheme.textSecondary),
             ),
             const SizedBox(height: 20),
-            FilledButton(
+            FilledButton.icon(
               onPressed: _load,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
               style: FilledButton.styleFrom(
                 backgroundColor: FitGenieTheme.primary,
                 foregroundColor: FitGenieTheme.onPrimary,
               ),
-              child: Text(AppStrings.get('pro_continue')),
+              label: Text(AppStrings.get('pro_retry')),
             ),
             TextButton(
               onPressed: _restoring ? null : _restore,
@@ -219,11 +276,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   Widget _buildActiveState() {
-    return Padding(
+    final expires = _pro.proExpiresAt;
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(FitGenieTheme.screenPadding),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
         children: [
+          const SizedBox(height: 24),
           Container(
             width: 72,
             height: 72,
@@ -249,6 +307,22 @@ class _PaywallScreenState extends State<PaywallScreen> {
             textAlign: TextAlign.center,
             style: const TextStyle(color: FitGenieTheme.muted, fontSize: 14),
           ),
+          if (expires != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              AppStrings.get(
+                _pro.willRenew ? 'pro_renews_on' : 'pro_expires_on',
+                params: {'date': _formatDate(expires)},
+              ),
+              style: const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
+            ),
+          ],
+          const SizedBox(height: 24),
+          OutlinedButton.icon(
+            onPressed: () => _openUrl(playStoreSubscriptionsUrl),
+            icon: const Icon(Icons.open_in_new_rounded, size: 18),
+            label: Text(AppStrings.get('pro_manage')),
+          ),
         ],
       ),
     );
@@ -257,6 +331,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
   Widget _buildOfferState() {
     final packages =
         _offerings?.current?.availablePackages ?? const <Package>[];
+    final saving = _yearlySavingPercent();
 
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -309,13 +384,22 @@ class _PaywallScreenState extends State<PaywallScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          _featureRow(Icons.document_scanner_rounded,
-              AppStrings.get('pro_feature_scans')),
-          _featureRow(
-              Icons.auto_awesome_rounded, AppStrings.get('pro_feature_chat')),
-          _featureRow(Icons.block_rounded, AppStrings.get('pro_feature_ads')),
-          _featureRow(Icons.fitness_center_rounded,
-              AppStrings.get('pro_feature_programs')),
+          // Exactly the six promises that are actually shipped.
+          _featureRow(Icons.auto_awesome_rounded, AppStrings.get('pro_h1')),
+          _featureRow(Icons.restaurant_menu_rounded, AppStrings.get('pro_h2')),
+          _featureRow(Icons.trending_up_rounded, AppStrings.get('pro_h3')),
+          _featureRow(Icons.insights_rounded, AppStrings.get('pro_h4')),
+          _featureRow(Icons.bar_chart_rounded, AppStrings.get('pro_h5')),
+          _featureRow(Icons.emoji_events_rounded, AppStrings.get('pro_h6')),
+          const SizedBox(height: 10),
+          Text(
+            AppStrings.get('pro_more_features'),
+            style: const TextStyle(
+              color: FitGenieTheme.muted,
+              fontSize: 12,
+              height: 1.4,
+            ),
+          ),
           const SizedBox(height: 22),
           Text(
             AppStrings.get('pro_choose_plan').toUpperCase(),
@@ -328,7 +412,12 @@ class _PaywallScreenState extends State<PaywallScreen> {
           ),
           const SizedBox(height: 10),
           for (final p in packages) ...[
-            _planCard(p),
+            _planCard(
+              p,
+              savingPercent:
+                  p.packageType == PackageType.annual ? saving : null,
+              trialLabel: _trialLabel(p),
+            ),
             const SizedBox(height: 10),
           ],
           const SizedBox(height: 10),
@@ -383,6 +472,50 @@ class _PaywallScreenState extends State<PaywallScreen> {
               height: 1.5,
             ),
           ),
+          const SizedBox(height: 4),
+          Wrap(
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              TextButton(
+                onPressed: () => _openUrl(legalTermsUrl),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  AppStrings.get('pro_terms_link'),
+                  style: const TextStyle(
+                    color: FitGenieTheme.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+              Text(
+                AppStrings.get('pro_and'),
+                style:
+                    const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+              ),
+              TextButton(
+                onPressed: () => _openUrl(legalPrivacyUrl),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Text(
+                  AppStrings.get('pro_privacy_link'),
+                  style: const TextStyle(
+                    color: FitGenieTheme.primary,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
         ],
       ),
     );
@@ -418,7 +551,11 @@ class _PaywallScreenState extends State<PaywallScreen> {
     );
   }
 
-  Widget _planCard(Package p) {
+  Widget _planCard(
+    Package p, {
+    int? savingPercent,
+    String? trialLabel,
+  }) {
     final isSelected = _selected?.identifier == p.identifier;
     final period = _planPeriod(p);
 
@@ -435,50 +572,109 @@ class _PaywallScreenState extends State<PaywallScreen> {
             width: isSelected ? 1.6 : 1,
           ),
         ),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(
-              isSelected
-                  ? Icons.radio_button_checked_rounded
-                  : Icons.radio_button_off_rounded,
-              size: 20,
-              color: isSelected ? FitGenieTheme.primary : FitGenieTheme.muted,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _planLabel(p),
-                    style: const TextStyle(
-                      color: FitGenieTheme.text,
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                    ),
+            Row(
+              children: [
+                Icon(
+                  isSelected
+                      ? Icons.radio_button_checked_rounded
+                      : Icons.radio_button_off_rounded,
+                  size: 20,
+                  color:
+                      isSelected ? FitGenieTheme.primary : FitGenieTheme.muted,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _planLabel(p),
+                        style: const TextStyle(
+                          color: FitGenieTheme.text,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      if (period.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          period,
+                          style: const TextStyle(
+                              color: FitGenieTheme.muted, fontSize: 12),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (period.isNotEmpty) ...[
-                    const SizedBox(height: 2),
-                    Text(
-                      period,
-                      style: const TextStyle(
-                          color: FitGenieTheme.muted, fontSize: 12),
+                ),
+                Text(
+                  p.storeProduct.priceString,
+                  style: const TextStyle(
+                    color: FitGenieTheme.text,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+              ],
+            ),
+            if (savingPercent != null || trialLabel != null) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  if (savingPercent != null)
+                    _pill(
+                      AppStrings.get('pro_save_badge',
+                          params: {'percent': '$savingPercent'}),
+                      FitGenieTheme.success,
                     ),
-                  ],
+                  if (savingPercent != null && trialLabel != null)
+                    const SizedBox(width: 8),
+                  if (trialLabel != null)
+                    _pill(trialLabel, FitGenieTheme.teal),
                 ],
               ),
-            ),
-            Text(
-              p.storeProduct.priceString,
-              style: const TextStyle(
-                color: FitGenieTheme.text,
-                fontSize: 16,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
+            ],
           ],
         ),
       ),
     );
+  }
+
+  Widget _pill(String text, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          color: color,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
+      ),
+    );
+  }
+
+  static String _formatDate(DateTime date) {
+    const months = [
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return '${date.day} ${months[date.month - 1]} ${date.year}';
   }
 }
