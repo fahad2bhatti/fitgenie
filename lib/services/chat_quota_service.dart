@@ -8,6 +8,8 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
+import 'pro_service.dart';
+
 class ChatQuotaService {
   ChatQuotaService._();
   static final ChatQuotaService instance = ChatQuotaService._();
@@ -34,8 +36,9 @@ class ChatQuotaService {
     );
   }
 
-  /// UI ke liye: kitne messages bache hain.
+  /// UI ke liye: kitne messages bache hain (Pro par unlimited).
   Future<int> remaining() async {
+    if (ProService.instance.isPro) return 1 << 30;
     final s = await _doc.get();
     final r = _read(s.data());
     return dailyFree + r.bonus - r.used;
@@ -43,6 +46,7 @@ class ChatQuotaService {
 
   /// Message bhejne se PEHLE call karo. false aaye to rewarded ad offer karo.
   Future<bool> tryConsume() {
+    if (ProService.instance.isPro) return Future.value(true);
     return FirebaseFirestore.instance.runTransaction<bool>((tx) async {
       final s = await tx.get(_doc);
       final r = _read(s.data());

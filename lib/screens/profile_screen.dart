@@ -11,11 +11,13 @@ import 'package:intl/intl.dart';
 import '../app/fitgenie_theme.dart';
 import '../widgets/fg_card.dart';
 import '../services/image_service.dart';
+import '../services/pro_service.dart';
 import '../services/step_counter_service.dart';
 import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import '../widgets/language_selector_dialog.dart';
 import 'notification_settings_screen.dart';
+import 'paywall_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userId;
@@ -370,6 +372,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 6),
           _buildProfileHeader(),
           const SizedBox(height: 12),
+          _buildProCard(),
+          const SizedBox(height: 12),
           _buildGoalsCard(),
           const SizedBox(height: 12),
           _buildGoogleFitStatusCard(),
@@ -578,6 +582,82 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  // ============ PRO SUBSCRIPTION ============
+  Widget _buildProCard() {
+    return AnimatedBuilder(
+      animation: ProService.instance,
+      builder: (context, _) {
+        final isPro = ProService.instance.isPro;
+        return FGCard(
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => const PaywallScreen()),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: FitGenieTheme.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(
+                  isPro
+                      ? Icons.verified_rounded
+                      : Icons.workspace_premium_rounded,
+                  size: 22,
+                  color: FitGenieTheme.primary,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppStrings.get('profile_pro_title'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      AppStrings.get(isPro
+                          ? 'profile_pro_sub_active'
+                          : 'profile_pro_sub_free'),
+                      style: const TextStyle(
+                          color: FitGenieTheme.muted, fontSize: 12),
+                    ),
+                  ],
+                ),
+              ),
+              if (isPro)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  decoration: BoxDecoration(
+                    color: FitGenieTheme.primary,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    AppStrings.get('pro_badge'),
+                    style: const TextStyle(
+                      color: FitGenieTheme.onPrimary,
+                      fontSize: 10,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 1,
+                    ),
+                  ),
+                )
+              else
+                const Icon(Icons.arrow_forward_rounded,
+                    size: 18, color: FitGenieTheme.muted),
+            ],
+          ),
+        );
+      },
     );
   }
 

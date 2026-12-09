@@ -20,6 +20,7 @@ import 'services/step_counter_service.dart';
 import 'services/ads_service.dart';
 import 'services/ad_manager.dart';
 import 'services/update_service.dart';
+import 'services/pro_service.dart';
 import 'widgets/offline_indicator.dart';
 
 import 'screens/onboarding_screen.dart';
@@ -46,6 +47,13 @@ Future<void> main() async {
     debugPrint('Firebase initialized');
   } catch (e) {
     debugPrint('Firebase error: $e');
+  }
+
+  try {
+    await ProService.instance.initialize();
+    debugPrint('RevenueCat initialized');
+  } catch (e) {
+    debugPrint('RevenueCat init error: $e');
   }
 
   try {
@@ -224,6 +232,7 @@ class _AuthGateState extends State<AuthGate> {
   void initState() {
     super.initState();
     _authSub = _authStream.listen((user) {
+      unawaited(ProService.instance.identify(user));
       if (user != null) {
         _wasLoggedIn = true;
       } else if (_wasLoggedIn) {

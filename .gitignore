@@ -92,3 +92,13 @@ app/google-services*.json
 skills-lock.json
 *.bak*
 .env
+.dart_tool/
+.idea/
+.flutter-plugins-dependencies
+.artifacts/
+*.zip
+android_old/
+brag-output-*/
+.agents/
+opencode.json
+package-lock.json

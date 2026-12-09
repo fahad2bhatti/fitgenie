@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 import '../services/ads_service.dart';
+import '../services/pro_service.dart';
 
 class BannerAdWidget extends StatefulWidget {
   const BannerAdWidget({super.key});
@@ -18,10 +19,25 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
   @override
   void initState() {
     super.initState();
+    ProService.instance.addListener(_onProChanged);
     _load();
   }
 
+  void _onProChanged() {
+    if (!mounted) return;
+    if (ProService.instance.isPro) {
+      _bannerAd?.dispose();
+      setState(() {
+        _bannerAd = null;
+        _isLoaded = false;
+      });
+    } else {
+      setState(_load);
+    }
+  }
+
   void _load() {
+    if (ProService.instance.isPro) return;
     _bannerAd?.dispose();
     _isLoaded = false;
 
@@ -54,12 +70,14 @@ class _BannerAdWidgetState extends State<BannerAdWidget> {
 
   @override
   void dispose() {
+    ProService.instance.removeListener(_onProChanged);
     _bannerAd?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    if (ProService.instance.isPro) return const SizedBox.shrink();
     return SizedBox(
       width: double.infinity,
       height: AdSize.banner.height.toDouble(),
