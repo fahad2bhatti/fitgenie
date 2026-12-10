@@ -288,7 +288,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
           Text(
             isPro
                 ? AppStrings.get('meal_plan_pro_body')
-                : AppStrings.get('meal_plan_pro_body'),
+                : AppStrings.get('meal_plan_sub'),
             style: const TextStyle(
                 color: FitGenieTheme.muted, fontSize: 12, height: 1.4),
           ),
