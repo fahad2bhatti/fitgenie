@@ -16,10 +16,9 @@ String weekKeyOf(DateTime date) {
   // Thursday of the current ISO week decides the ISO year.
   final thursday = day.add(Duration(days: 4 - day.weekday));
   final firstThursday = DateTime(thursday.year, 1, 4);
-  final firstWeekThursday = firstThursday
-      .add(Duration(days: 4 - firstThursday.weekday));
-  final week =
-      1 + (thursday.difference(firstWeekThursday).inDays / 7).round();
+  final firstWeekThursday =
+      firstThursday.add(Duration(days: 4 - firstThursday.weekday));
+  final week = 1 + (thursday.difference(firstWeekThursday).inDays / 7).round();
   return '${thursday.year}-W${week.toString().padLeft(2, '0')}';
 }
 

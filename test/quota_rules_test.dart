@@ -66,9 +66,7 @@ void main() {
     });
 
     test('empty window disables quiet hours', () {
-      expect(
-          isQuietTime(12 * 60,
-              quietStartMinutes: 0, quietEndMinutes: 0),
+      expect(isQuietTime(12 * 60, quietStartMinutes: 0, quietEndMinutes: 0),
           isFalse);
     });
 

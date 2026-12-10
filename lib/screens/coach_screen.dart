@@ -268,7 +268,8 @@ class _CoachScreenState extends State<CoachScreen> {
                 if (isPro)
                   IconButton(
                     tooltip: AppStrings.get('coach_rebuild'),
-                    onPressed: _building ? null : () => _build(regenerate: true),
+                    onPressed:
+                        _building ? null : () => _build(regenerate: true),
                     icon: _building
                         ? const SizedBox(
                             width: 16,
@@ -387,8 +388,7 @@ class _CoachScreenState extends State<CoachScreen> {
             const SizedBox(height: 4),
             Text(
               exercise.notes!,
-              style:
-                  const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+              style: const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
             ),
           ],
         ],

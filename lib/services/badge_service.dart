@@ -121,8 +121,8 @@ class BadgeService {
           try {
             await NotificationService().showInstantNotification(
               title: AppStrings.get('badges_unlock_push_title'),
-              body:
-                  AppStrings.get('badges_unlock_push_body', params: {'badge': title}),
+              body: AppStrings.get('badges_unlock_push_body',
+                  params: {'badge': title}),
             );
           } catch (e) {
             debugPrint('Badge notification failed: $e');
@@ -200,7 +200,8 @@ class BadgeService {
     int perfectDayStreak = 0;
 
     try {
-      final goalsDoc = await _userDoc(uid).collection('goals').doc('main').get();
+      final goalsDoc =
+          await _userDoc(uid).collection('goals').doc('main').get();
       final goals = goalsDoc.data() ?? const <String, dynamic>{};
       final caloriesGoal = (goals['caloriesGoal'] as num?)?.toInt() ?? 2000;
       final proteinGoal = (goals['proteinGoal'] as num?)?.toInt() ?? 100;
@@ -252,7 +253,8 @@ class BadgeService {
     int prCount = 0;
     int heavyLiftCount = 0;
     try {
-      final summary = await _userDoc(uid).collection('stats').doc('summary').get();
+      final summary =
+          await _userDoc(uid).collection('stats').doc('summary').get();
       final data = summary.data() ?? const <String, dynamic>{};
       scans = (data['scans'] as num?)?.toInt() ?? 0;
       prCount = (data['prCount'] as num?)?.toInt() ?? 0;
@@ -372,8 +374,7 @@ class BadgeService {
     if (uid == null) return false;
     final key = weekKeyOf(DateTime.now());
     try {
-      final ref =
-          _userDoc(uid).collection('streakFreezes').doc(key);
+      final ref = _userDoc(uid).collection('streakFreezes').doc(key);
       final existing = await ref.get();
       if (existing.exists) return false;
       await ref.set({
@@ -464,8 +465,8 @@ class _BadgeUnlockBannerState extends State<_BadgeUnlockBanner>
             decoration: BoxDecoration(
               color: FitGenieTheme.card,
               borderRadius: BorderRadius.circular(FitGenieTheme.radiusLG),
-              border:
-                  Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5)),
+              border: Border.all(
+                  color: FitGenieTheme.primary.withValues(alpha: 0.5)),
             ),
             child: Row(
               children: [

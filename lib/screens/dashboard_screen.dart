@@ -8,6 +8,7 @@ import '../widgets/fg_card.dart';
 import '../services/step_counter_service.dart';
 import '../services/nutrition_service.dart';
 import '../services/ai_service.dart' show MealAnalysis;
+import '../services/badge_service.dart';
 import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import 'challenges_screen.dart';
@@ -78,6 +79,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     _userId = widget.userId;
     WidgetsBinding.instance.addObserver(this);
     _loadAllData();
+    // Throttled badge check: catches steps/water/protein days completed
+    // outside the workout & scanner flows.
+    BadgeService.instance.evaluate();
   }
 
   @override

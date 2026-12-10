@@ -45,19 +45,15 @@ const List<BadgeDef> kBadges = [
   BadgeDef(id: 'first_workout', metric: AchievementMetric.workouts, target: 1),
   BadgeDef(id: 'first_scan', metric: AchievementMetric.scans, target: 1),
   BadgeDef(id: 'streak_3', metric: AchievementMetric.streak, target: 3),
+  BadgeDef(id: 'pr_first', metric: AchievementMetric.prCount, target: 1),
   BadgeDef(
-      id: 'pr_first', metric: AchievementMetric.prCount, target: 1),
-  BadgeDef(
-      id: 'heavy_first',
-      metric: AchievementMetric.heavyLiftCount,
-      target: 1),
+      id: 'heavy_first', metric: AchievementMetric.heavyLiftCount, target: 1),
 
   // ---- Free basic set ----
   BadgeDef(id: 'workout_10', metric: AchievementMetric.workouts, target: 10),
   BadgeDef(id: 'streak_7', metric: AchievementMetric.streak, target: 7),
   BadgeDef(id: 'scan_25', metric: AchievementMetric.scans, target: 25),
-  BadgeDef(
-      id: 'water_7', metric: AchievementMetric.waterGoalDays, target: 7),
+  BadgeDef(id: 'water_7', metric: AchievementMetric.waterGoalDays, target: 7),
   BadgeDef(
       id: 'protein_7', metric: AchievementMetric.proteinGoalDays, target: 7),
   BadgeDef(id: 'steps_7', metric: AchievementMetric.stepGoalDays, target: 7),

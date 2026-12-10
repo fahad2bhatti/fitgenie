@@ -146,8 +146,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   for (final progress in _badges) ...[
                     _BadgeTile(
                       progress: progress,
-                      lockedByPlan:
-                          isBadgeLockedByPlan(progress.def, isPro),
+                      lockedByPlan: isBadgeLockedByPlan(progress.def, isPro),
                       onProTap: () => Navigator.push(
                         context,
                         MaterialPageRoute(

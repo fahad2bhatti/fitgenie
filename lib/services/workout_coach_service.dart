@@ -246,10 +246,9 @@ class WorkoutCoachService {
         final snap = await tx.get(_usageRef(uid));
         final data = snap.data() ?? const <String, dynamic>{};
         if (_isPro) {
-          final used =
-              isTodayKey(data['date']?.toString(), now)
-                  ? (data['proUsed'] as num?)?.toInt() ?? 0
-                  : 0;
+          final used = isTodayKey(data['date']?.toString(), now)
+              ? (data['proUsed'] as num?)?.toInt() ?? 0
+              : 0;
           if (used >= proDaily) return false;
           tx.set(
             _usageRef(uid),
@@ -493,7 +492,8 @@ class WorkoutCoachService {
       (byPart[ex.bodyPart] ??= []).add(ex);
     }
     final catalog = byPart.entries
-        .map((entry) => '${entry.key}: ${entry.value.map((e) => '${e.id}=${e.name}').join(', ')}')
+        .map((entry) =>
+            '${entry.key}: ${entry.value.map((e) => '${e.id}=${e.name}').join(', ')}')
         .join('\n');
 
     return '''

@@ -146,8 +146,8 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
                     FGCard(
                       child: Text(
                         AppStrings.get('report_empty'),
-                        style: const TextStyle(
-                            color: FitGenieTheme.textSecondary),
+                        style:
+                            const TextStyle(color: FitGenieTheme.textSecondary),
                       ),
                     )
                   else

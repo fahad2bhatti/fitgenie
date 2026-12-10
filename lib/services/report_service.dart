@@ -306,8 +306,8 @@ no medical advice.
       var cleaned = raw.trim().replaceAll('```json', '').replaceAll('```', '');
       final start = cleaned.indexOf('{');
       if (start != -1) {
-        final json = jsonDecode(
-            cleaned.substring(start, cleaned.lastIndexOf('}') + 1));
+        final json =
+            jsonDecode(cleaned.substring(start, cleaned.lastIndexOf('}') + 1));
         text = (json is Map ? (json['suggestion'] ?? '') : '').toString();
       } else {
         text = cleaned;

@@ -56,8 +56,9 @@ DesiMeal? pickSwap({
   required String currentName,
   required List<DesiMeal> pool,
 }) {
-  final options =
-      pool.where((m) => m.mealType == mealType && m.name != currentName).toList();
+  final options = pool
+      .where((m) => m.mealType == mealType && m.name != currentName)
+      .toList();
   if (options.isEmpty) return null;
   DesiMeal? current;
   for (final meal in pool) {

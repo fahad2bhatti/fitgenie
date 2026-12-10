@@ -41,7 +41,8 @@ class _AdvancedStatsScreenState extends State<AdvancedStatsScreen> {
   }
 
   void _onProChanged() {
-    if (mounted) setState(() {});
+    // Purchase/expiry changes what is visible *and* what is fetched.
+    if (mounted) _load();
   }
 
   Future<void> _load() async {
@@ -155,8 +156,8 @@ class _AdvancedStatsScreenState extends State<AdvancedStatsScreen> {
                 const SizedBox(height: 4),
                 Text(
                   AppStrings.get('pro_h5'),
-                  style: const TextStyle(
-                      color: FitGenieTheme.muted, fontSize: 11),
+                  style:
+                      const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
                 ),
               ],
             ),
@@ -205,7 +206,8 @@ class _AdvancedStatsScreenState extends State<AdvancedStatsScreen> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    Text('${muscle.volume.round()} ${AppStrings.get('stats_kg')}',
+                    Text(
+                        '${muscle.volume.round()} ${AppStrings.get('stats_kg')}',
                         style: const TextStyle(
                             color: FitGenieTheme.muted, fontSize: 10)),
                   ],
@@ -261,14 +263,16 @@ class _AdvancedStatsScreenState extends State<AdvancedStatsScreen> {
               children: [
                 Text(
                   '${points.last.value.toStringAsFixed(1)} ${AppStrings.get('stats_kg')}',
-                  style: t.headlineSmall
-                      ?.copyWith(color: FitGenieTheme.primary),
+                  style:
+                      t.headlineSmall?.copyWith(color: FitGenieTheme.primary),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} ${AppStrings.get('stats_kg')}',
                   style: TextStyle(
-                    color: delta <= 0 ? FitGenieTheme.success : FitGenieTheme.warning,
+                    color: delta <= 0
+                        ? FitGenieTheme.success
+                        : FitGenieTheme.warning,
                     fontSize: 12,
                     fontWeight: FontWeight.w700,
                   ),
@@ -334,8 +338,8 @@ class _SparklinePainter extends CustomPainter {
     }
     canvas.drawPath(path, paint);
     canvas.drawCircle(
-      Offset(size.width, size.height -
-          ((points.last.value - min) / range) * size.height),
+      Offset(size.width,
+          size.height - ((points.last.value - min) / range) * size.height),
       3,
       Paint()..color = color,
     );
@@ -364,8 +368,8 @@ class _LiftTrend extends StatelessWidget {
             Expanded(
               child: Text(
                 name,
-                style: const TextStyle(
-                    fontSize: 13, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
               ),
@@ -373,7 +377,8 @@ class _LiftTrend extends StatelessWidget {
             Text(
               '${delta >= 0 ? '+' : ''}${delta.toStringAsFixed(1)} ${AppStrings.get('stats_kg')}',
               style: TextStyle(
-                color: delta >= 0 ? FitGenieTheme.success : FitGenieTheme.warning,
+                color:
+                    delta >= 0 ? FitGenieTheme.success : FitGenieTheme.warning,
                 fontSize: 11,
                 fontWeight: FontWeight.w700,
               ),

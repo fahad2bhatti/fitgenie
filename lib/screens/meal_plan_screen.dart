@@ -51,7 +51,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   }
 
   void _onProChanged() {
-    if (mounted) _load();
+    if (!mounted) return;
+    // Expiry must re-lock custom reminder times back to the fixed defaults.
+    _notifications.scheduleMealReminders();
+    _load();
   }
 
   Future<void> _load() async {
@@ -84,8 +87,9 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     if (result.plan == null) {
       AppSnackbar.showInfo(
         context,
-        AppStrings.get(
-            result.error == 'limit' ? 'meal_plan_limit_body' : 'meal_plan_error'),
+        AppStrings.get(result.error == 'limit'
+            ? 'meal_plan_limit_body'
+            : 'meal_plan_error'),
       );
       return;
     }
@@ -346,8 +350,7 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                 : (isPro
                     ? '$left/${_quota.limit} · ${AppStrings.get('meal_plan_rebuild')}'
                     : AppStrings.get('meal_plan_free_sample')),
-            style:
-                const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+            style: const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
           ),
         ],
       ),
@@ -403,16 +406,15 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
           if (meals.isEmpty)
             Text(
               AppStrings.get('meal_plan_no_meals'),
-              style:
-                  const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
+              style: const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
             )
           else
             for (final meal in meals) ...[
               const SizedBox(height: 6),
               Text(
                 meal.name,
-                style: const TextStyle(
-                    fontSize: 14, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
               ),
               const SizedBox(height: 2),
               Text(
@@ -500,8 +502,8 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
           ),
           if (enabled) ...[
             const SizedBox(height: 6),
-            timeRow(AppStrings.get('meal_plan_breakfast'), 'breakfast',
-                breakfast),
+            timeRow(
+                AppStrings.get('meal_plan_breakfast'), 'breakfast', breakfast),
             timeRow(AppStrings.get('meal_plan_lunch'), 'lunch', lunch),
             timeRow(AppStrings.get('meal_plan_dinner'), 'dinner', dinner),
             if (isPro) ...[

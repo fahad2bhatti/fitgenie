@@ -36,7 +36,8 @@ void main() {
 
     test('empty pool yields no meals', () {
       expect(
-          buildSampleMeals(caloriesGoal: 2000, proteinGoal: 100, pool: const []),
+          buildSampleMeals(
+              caloriesGoal: 2000, proteinGoal: 100, pool: const []),
           isEmpty);
     });
   });

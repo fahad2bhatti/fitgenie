@@ -213,8 +213,7 @@ class MealPlanService {
         final snap = await tx.get(_usageRef(uid));
         final data = snap.data() ?? const <String, dynamic>{};
         final sameDay = data['date']?.toString() == day;
-        final proUsed =
-            sameDay ? (data['proUsed'] as num?)?.toInt() ?? 0 : 0;
+        final proUsed = sameDay ? (data['proUsed'] as num?)?.toInt() ?? 0 : 0;
         final sampleUsed =
             sameDay ? (data['sampleUsed'] as num?)?.toInt() ?? 0 : 0;
         if (_isPro) {
@@ -251,7 +250,12 @@ class MealPlanService {
       'goal': 'Stay Fit',
     };
     try {
-      final doc = await _db.collection('users').doc(uid).collection('goals').doc('main').get();
+      final doc = await _db
+          .collection('users')
+          .doc(uid)
+          .collection('goals')
+          .doc('main')
+          .get();
       final data = doc.data() ?? const <String, dynamic>{};
       result['calories'] = (data['caloriesGoal'] as num?)?.toInt() ?? 2000;
       result['protein'] = (data['proteinGoal'] as num?)?.toInt() ?? 100;
