@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app/fitgenie_theme.dart';
 import '../core/app_strings.dart';
 import '../domain/meal_plan_builder.dart';
+import '../domain/quota_rules.dart';
 import '../services/meal_plan_service.dart';
 import '../services/notification_service.dart';
 import '../services/nutrition_service.dart';
@@ -85,12 +86,14 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     setState(() => _busy = false);
 
     if (result.plan == null) {
-      AppSnackbar.showInfo(
-        context,
-        AppStrings.get(result.error == 'limit'
-            ? 'meal_plan_limit_body'
-            : 'meal_plan_error'),
-      );
+      final message = result.error == 'limit'
+          ? (result.resetAt == null
+              ? AppStrings.get('meal_plan_limit_body')
+              : AppStrings.get('ai_quota_body', params: {
+                  'time': formatQuotaReset(result.resetAt),
+                }))
+          : AppStrings.get('meal_plan_error');
+      AppSnackbar.showInfo(context, message);
       return;
     }
     setState(() {

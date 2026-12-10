@@ -4,12 +4,11 @@
 // Free: one local sample plan a day.
 //
 //   users/{uid}/mealPlans/{yyyy-MM-dd}  the plan
-//   users/{uid}/usage/mealplan          { date, proUsed, sampleUsed }
+//   users/{uid}/usage/mealplan          { date, used, limit } (Worker mirror)
 //
-// TODO(worker): the Cloudflare Worker is not in this repo. For server-side
-// enforcement add a `task: 'mealplan'` branch (JSON output, ~700 token cap) and
-// a transaction that increments `usage/mealplan` (Pro 2/day, free 0 AI calls)
-// returning HTTP 402 when over. Until then the counters below enforce it.
+// The Worker enforces the limits server-side (`task: 'mealplan'`: Pro 2/day,
+// free 0 AI calls) and refunds the slot when the AI call fails. The counters in
+// users/{uid}/usage/mealplan are only the UX mirror for the screen header.
 
 import 'dart:convert';
 
@@ -144,7 +143,10 @@ class MealPlanResult {
   final MealPlan? plan;
   final String? error; // 'limit' | 'offline' | 'invalid'
 
-  const MealPlanResult(this.plan, {this.error});
+  /// Set when the Worker rejected the call with 429 (quota used up).
+  final DateTime? resetAt;
+
+  const MealPlanResult(this.plan, {this.error, this.resetAt});
 }
 
 class MealPlanService {
@@ -185,57 +187,29 @@ class MealPlanService {
     }
   }
 
+  /// UI mirror only: the Worker owns the real counter (`usage/mealplan` is
+  /// read-only for clients). Free users never call the AI, so their single
+  /// sample is measured by today's cached plan.
   Future<MealPlanQuota> quota() async {
     final limit = _isPro ? proDaily : freeDaily;
     final uid = _uid;
     if (uid == null) return MealPlanQuota(used: 0, limit: limit);
+
+    if (!_isPro) {
+      final cached = await cachedPlan();
+      return MealPlanQuota(used: cached == null ? 0 : 1, limit: limit);
+    }
+
     try {
       final snap = await _usageRef(uid).get();
       final data = snap.data() ?? const <String, dynamic>{};
       final sameDay = isTodayKey(data['date']?.toString(), DateTime.now());
-      final used = sameDay
-          ? (_isPro
-              ? (data['proUsed'] as num?)?.toInt() ?? 0
-              : (data['sampleUsed'] as num?)?.toInt() ?? 0)
-          : 0;
-      return MealPlanQuota(used: used, limit: limit);
+      final used =
+          sameDay ? (data['used'] as num?)?.toInt() ?? 0 : 0;
+      final serverLimit = (data['limit'] as num?)?.toInt() ?? limit;
+      return MealPlanQuota(used: used, limit: serverLimit);
     } catch (_) {
       return MealPlanQuota(used: 0, limit: limit);
-    }
-  }
-
-  Future<bool> _consumeQuota() async {
-    final uid = _uid;
-    if (uid == null) return false;
-    final day = dayKeyOf(DateTime.now());
-    try {
-      return await _db.runTransaction<bool>((tx) async {
-        final snap = await tx.get(_usageRef(uid));
-        final data = snap.data() ?? const <String, dynamic>{};
-        final sameDay = data['date']?.toString() == day;
-        final proUsed = sameDay ? (data['proUsed'] as num?)?.toInt() ?? 0 : 0;
-        final sampleUsed =
-            sameDay ? (data['sampleUsed'] as num?)?.toInt() ?? 0 : 0;
-        if (_isPro) {
-          if (proUsed >= proDaily) return false;
-        } else if (sampleUsed >= freeDaily) {
-          return false;
-        }
-        tx.set(
-          _usageRef(uid),
-          {
-            'date': day,
-            'proUsed': _isPro ? proUsed + 1 : proUsed,
-            'sampleUsed': _isPro ? sampleUsed : sampleUsed + 1,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
-        );
-        return true;
-      });
-    } catch (e) {
-      debugPrint('Meal plan quota write failed: $e');
-      return false;
     }
   }
 
@@ -286,19 +260,26 @@ class MealPlanService {
 
     MealPlan? plan;
     if (_isPro) {
-      final raw = await _ai.completeJson(
+      final response = await _ai.completeJson(
         task: 'mealplan',
         prompt: _buildPrompt(goals),
       );
-      if (raw == null) return const MealPlanResult(null, error: 'offline');
+      final raw = response.text;
+      if (raw == null) {
+        return MealPlanResult(
+          null,
+          error: response.isQuota ? 'limit' : 'offline',
+          resetAt: response.quota?.resetAt,
+        );
+      }
       plan = _parsePlan(raw, calories: calories, protein: protein);
       if (plan == null) return const MealPlanResult(null, error: 'invalid');
     }
 
     plan ??= _samplePlan(calories: calories, protein: protein);
 
-    // Only a successful plan costs a generation.
-    await _consumeQuota();
+    // The Worker already counted this generation (and refunds a failure), so
+    // there is nothing to consume here.
     try {
       await _planRef(uid).set(plan.toMap());
     } catch (e) {

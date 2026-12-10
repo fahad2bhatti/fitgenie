@@ -1176,6 +1176,8 @@ class AppStrings {
     'coach_limit_title': 'Coach limit reached',
     'coach_limit_body':
         'Pro gives you 3 AI coach workouts every day plus regenerate.',
+    'ai_quota_body':
+        'You have used your AI limit. It resets on {time}. Nothing extra was charged.',
     'coach_pro_title': 'Smart Workout Coach is Pro',
     'coach_pro_body':
         '3 coach workouts a day, built from your last 14 days of training.',
@@ -2482,6 +2484,8 @@ class AppStrings {
     'coach_limit_title': 'Coach limit poori ho gayi',
     'coach_limit_body':
         'Pro mein rozana 3 AI coach workouts milte hain aur regenerate bhi.',
+    'ai_quota_body':
+        'AI ki limit poori ho gayi hai. {time} par reset hogi. Extra kuch nahi katega.',
     'coach_pro_title': 'Smart Workout Coach Pro hai',
     'coach_pro_body':
         'Rozana 3 coach workouts, last 14 din ki training se bane hue.',

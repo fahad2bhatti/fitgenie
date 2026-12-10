@@ -4,9 +4,9 @@
 // the only AI call is the one-suggestion "next week" line, cached per ISO week
 // in users/{uid}/reports/{yyyy-Www} so reopening costs nothing.
 //
-// TODO(worker): add a `task: 'report'` branch (JSON, ~300 tokens, 1 call per
-// user per ISO week) and enforce that weekly limit server-side, returning 402
-// when exceeded. Until then the cache below is what keeps usage at 1/week.
+// The Worker enforces the weekly limit server-side (`task: 'report'`: Pro 1 per
+// ISO week, free 0) and returns 429 with a reset time. The cache below stays as
+// a no-re-bill guarantee for reopening the screen.
 
 import 'dart:async';
 import 'dart:convert';
@@ -276,11 +276,20 @@ class ReportService {
     }
   }
 
+  /// Last failure while generating the suggestion, for the screen's message.
+  String? lastError; // 'limit' | 'offline'
+  DateTime? lastResetAt;
+
   /// One AI suggestion per week, cached. Returns null when the Worker is down
-  /// (nothing is consumed or lost).
+  /// (nothing is consumed or lost) or the limit is used up; see [lastError].
   Future<String?> generateSuggestion() async {
+    lastError = null;
+    lastResetAt = null;
     final uid = _uid;
-    if (uid == null) return null;
+    if (uid == null) {
+      lastError = 'offline';
+      return null;
+    }
 
     final cached = await cachedSuggestion();
     if (cached != null) return cached;
@@ -298,8 +307,13 @@ Give one concrete, safe focus for next week. Plain text, max 25 words, no emoji,
 no medical advice.
 ''';
 
-    final raw = await _ai.completeJson(task: 'report', prompt: prompt);
-    if (raw == null) return null;
+    final response = await _ai.completeJson(task: 'report', prompt: prompt);
+    final raw = response.text;
+    if (raw == null) {
+      lastError = response.isQuota ? 'limit' : 'offline';
+      lastResetAt = response.quota?.resetAt;
+      return null;
+    }
 
     String text;
     try {

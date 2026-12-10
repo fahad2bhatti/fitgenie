@@ -99,6 +99,8 @@ Future<void> main() async {
     await NotificationService().scheduleFromSavedOrDefault();
     await NotificationService().scheduleMealReminders();
     await NotificationService().scheduleWeeklyReportReminder();
+    // Keeps those two in sync when Pro is bought or expires mid-session.
+    NotificationService().startProAwareReminders();
     debugPrint('Notifications initialized');
   } catch (e) {
     debugPrint('Notification error: $e');

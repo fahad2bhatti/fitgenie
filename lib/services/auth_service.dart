@@ -611,7 +611,8 @@ class AuthService {
         'weightLogs',
         'customWorkouts',
         'settings',
-        'usage',
+        // 'usage' is Worker-owned and read-only: the client cannot delete
+        // those docs, and a denied batch would abort the whole deletion.
         'savedMeals',
         'recentFoods',
         'aiChats'

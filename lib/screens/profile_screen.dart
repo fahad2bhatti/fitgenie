@@ -1185,7 +1185,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     'workouts',
     'customWorkouts',
     'settings',
-    'usage',
+    // 'usage' is Worker-owned and read-only for clients.
     'savedMeals',
     'recentFoods',
     'aiChats',

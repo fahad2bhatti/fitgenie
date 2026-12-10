@@ -82,4 +82,35 @@ void main() {
       expect(kept.any((t) => t.hour == 23), isFalse);
     });
   });
+
+  group('server quota parsing', () {
+    test('parses a 429 quota body', () {
+      final q = ServerQuota.tryParse(
+        429,
+        '{"error":"quota","limit":3,"used":3,"period":"day",'
+            '"resetAt":"2026-12-11T00:00:00.000Z","pro":true}',
+      );
+      expect(q, isNotNull);
+      expect(q!.limit, 3);
+      expect(q.period, 'day');
+      expect(q.pro, isTrue);
+      expect(q.resetAt, DateTime.parse('2026-12-11T00:00:00.000Z').toLocal());
+    });
+
+    test('ignores rate-limit and other statuses', () {
+      expect(ServerQuota.tryParse(429, '{"error":"rate_limited"}'), isNull);
+      expect(ServerQuota.tryParse(502, '{"error":"quota","limit":1}'), isNull);
+      expect(ServerQuota.tryParse(429, 'not json'), isNull);
+    });
+
+    test('reset label is short and readable', () {
+      expect(formatQuotaReset(DateTime(2026, 12, 11, 5, 0)),
+          '11 Dec, 5:00 AM');
+      expect(formatQuotaReset(DateTime(2026, 1, 2, 0, 5)),
+          '2 Jan, 12:05 AM');
+      expect(formatQuotaReset(DateTime(2026, 7, 9, 13, 30)),
+          '9 Jul, 1:30 PM');
+      expect(formatQuotaReset(null), '');
+    });
+  });
 }
