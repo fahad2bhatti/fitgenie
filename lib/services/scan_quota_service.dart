@@ -1,9 +1,11 @@
 // lib/services/scan_quota_service.dart
 //
-// Meal scan ka daily limit. Chat quota ki tarah Firestore mein rakha hai
-// taake app data clear karne se limit reset na ho. Free users ko dailyFree,
-// Pro users ko dailyPro scans milte hain. Limits Worker/Remote Config se aayen
-// to yahan default badal dena.
+// Meal scan limit ka *UX mirror*. Asli enforcement Worker mein hai
+// (quota/{uid}_d<date>: free 5/day, Pro 15/day), jo AI call se pehle count
+// karta hai aur fail par refund karta hai. Worker har successful call ke baad
+// users/{uid}/usage/scan document bhi update karta hai — app sirf usi ko read
+// karti hai (rules client writes allow nahi karte), is liye counter reset
+// karke limit kholna possible nahi.
 //
 // Doc: users/{uid}/usage/scan  ->  { date: 'yyyy-MM-dd', used: int }
 
@@ -38,27 +40,21 @@ class ScanQuotaService {
   }
 
   /// UI ke liye: aaj kitne scans bache hain (free: dailyFree, Pro: dailyPro).
+  /// Read fail ho to limit bhari dikhate hain, taake scan na ruk jaye.
   Future<int> remaining() async {
-    final s = await _doc.get();
-    final left = dailyLimit - _used(s.data());
-    return left < 0 ? 0 : left;
+    try {
+      final s = await _doc.get();
+      return quotaLeft(dailyLimit - _used(s.data()));
+    } catch (_) {
+      return dailyLimit;
+    }
   }
 
-  /// Scan karne se PEHLE call karo. false aaye to Pro upsell dikhao.
-  Future<bool> tryConsume() {
-    final limit = dailyLimit;
-    return FirebaseFirestore.instance.runTransaction<bool>((tx) async {
-      final s = await tx.get(_doc);
-      final used = _used(s.data());
-      if (used >= limit) return false;
-      tx.set(_doc, {
-        'date': _today,
-        'used': used + 1,
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      return true;
-    });
-  }
+  /// Scan se PEHLE ka soft check. Server hi final faisla karta hai, is liye
+  /// yeh sirf wasted AI calls bachata hai; counter yahan nahi barhta.
+  Future<bool> tryConsume() async => (await remaining()) > 0;
+
+  static int quotaLeft(int value) => value < 0 ? 0 : value;
 }
 
-// Firestore rules: users/{uid}/usage/{docId} owner-only (chat quota ke saath).
+// Firestore rules: users/{uid}/usage/{docId} is read-only for clients.

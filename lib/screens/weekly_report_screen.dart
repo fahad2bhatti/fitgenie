@@ -8,6 +8,7 @@ import 'package:intl/intl.dart';
 
 import '../app/fitgenie_theme.dart';
 import '../core/app_strings.dart';
+import '../domain/quota_rules.dart';
 import '../services/pro_service.dart';
 import '../services/report_service.dart';
 import '../widgets/app_snackbar.dart';
@@ -61,7 +62,15 @@ class _WeeklyReportScreenState extends State<WeeklyReportScreen> {
     if (!mounted) return;
     setState(() => _generating = false);
     if (suggestion == null) {
-      AppSnackbar.showInfo(context, AppStrings.get('pro_network_error'));
+      final service = ReportService.instance;
+      AppSnackbar.showInfo(
+        context,
+        service.lastError == 'limit'
+            ? AppStrings.get('ai_quota_body', params: {
+                'time': formatQuotaReset(service.lastResetAt),
+              })
+            : AppStrings.get('pro_network_error'),
+      );
       return;
     }
     setState(() => _suggestion = suggestion);

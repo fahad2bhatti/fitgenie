@@ -7,8 +7,10 @@
 //       { date, proUsed, weekKey, freeUsed }
 //
 // Limits: Pro 3 generations/day (regenerate allowed), free 1 per ISO week.
-// The AI call goes through the Cloudflare Worker (`task: 'coach'`); the quota is
-// only consumed after a plan was parsed, so offline/failed calls cost nothing.
+// The Worker enforces them server-side (`task: 'coach'`, quota/{uid}_d|w*), so
+// the counters in users/{uid}/usage/coach are only the UX mirror shown in the
+// screen header. The Worker refunds a claimed generation when the AI call
+// fails, and the local mirror is untouched until a plan was parsed.
 
 import 'dart:convert';
 
@@ -22,15 +24,6 @@ import '../domain/lift_math.dart';
 import '../domain/quota_rules.dart';
 import 'ai_service.dart';
 import 'pro_service.dart';
-
-// TODO(worker): the Cloudflare Worker is not in this repo. Before relying on
-// this client limit, add to the Worker:
-//   1. `task: 'coach'` branch in the POST handler (mirror of 'chat' but with a
-//      JSON-only system prompt and a 600-token cap).
-//   2. A per-user quota document in Firestore (`usage/coach`) incremented in a
-//      transaction: Pro = 3/day, free = 1/ISO week; return HTTP 402 when over.
-//   3. The same Firebase ID-token verification the existing tasks use.
-// Until then the counters below are the only enforcement.
 
 /// One exercise of a coach plan.
 class CoachExercise {
@@ -139,7 +132,10 @@ class CoachResult {
   /// Friendly failure reason: 'offline' | 'limit' | 'no_history' | 'invalid'.
   final String? error;
 
-  const CoachResult(this.plan, {this.error});
+  /// Set when the Worker rejected the call with 429 (quota used up).
+  final DateTime? resetAt;
+
+  const CoachResult(this.plan, {this.error, this.resetAt});
 }
 
 class CoachQuota {
@@ -211,78 +207,29 @@ class WorkoutCoachService {
   // Quota
   // ---------------------------------------------------------------------------
 
+  /// UI mirror only: the Worker owns the real counter (`usage/coach` is
+  /// read-only for clients), so a reset counter cannot unlock extra plans.
   Future<CoachQuota> quota() async {
-    final limit = _isPro ? proDaily : freeWeekly;
-    final weekly = !_isPro;
     final uid = _uid;
+    final now = DateTime.now();
+    var limit = _isPro ? proDaily : freeWeekly;
+    var weekly = !_isPro;
     if (uid == null) return CoachQuota(used: 0, limit: limit, weekly: weekly);
     try {
       final snap = await _usageRef(uid).get();
       final data = snap.data() ?? const <String, dynamic>{};
-      final now = DateTime.now();
-      final used = _isPro
-          ? (isTodayKey(data['date']?.toString(), now)
-              ? (data['proUsed'] as num?)?.toInt() ?? 0
-              : 0)
-          : (data['weekKey']?.toString() == weekKeyOf(now)
-              ? (data['freeUsed'] as num?)?.toInt() ?? 0
-              : 0);
+      final period = data['period']?.toString();
+      final isWeek = period == null ? weekly : period == 'week';
+      final fresh = isWeek
+          ? data['weekKey']?.toString() == weekKeyOf(now)
+          : isTodayKey(data['date']?.toString(), now);
+      final used = fresh ? (data['used'] as num?)?.toInt() ?? 0 : 0;
+      limit = (data['limit'] as num?)?.toInt() ?? limit;
+      weekly = isWeek;
       return CoachQuota(used: used, limit: limit, weekly: weekly);
     } catch (_) {
       // Never block on a failed read.
       return CoachQuota(used: 0, limit: limit, weekly: weekly);
-    }
-  }
-
-  /// Consumes one generation; returns false when the limit is already reached.
-  Future<bool> _consumeQuota() async {
-    final uid = _uid;
-    if (uid == null) return false;
-    final now = DateTime.now();
-    final day = dayKeyOf(now);
-    final week = weekKeyOf(now);
-    try {
-      return await _db.runTransaction<bool>((tx) async {
-        final snap = await tx.get(_usageRef(uid));
-        final data = snap.data() ?? const <String, dynamic>{};
-        if (_isPro) {
-          final used = isTodayKey(data['date']?.toString(), now)
-              ? (data['proUsed'] as num?)?.toInt() ?? 0
-              : 0;
-          if (used >= proDaily) return false;
-          tx.set(
-            _usageRef(uid),
-            {
-              'date': day,
-              'proUsed': used + 1,
-              'weekKey': data['weekKey'] ?? week,
-              'freeUsed': (data['freeUsed'] as num?)?.toInt() ?? 0,
-              'updatedAt': FieldValue.serverTimestamp(),
-            },
-            SetOptions(merge: true),
-          );
-          return true;
-        }
-        final used = data['weekKey']?.toString() == week
-            ? (data['freeUsed'] as num?)?.toInt() ?? 0
-            : 0;
-        if (used >= freeWeekly) return false;
-        tx.set(
-          _usageRef(uid),
-          {
-            'weekKey': week,
-            'freeUsed': used + 1,
-            'date': data['date'] ?? day,
-            'proUsed': (data['proUsed'] as num?)?.toInt() ?? 0,
-            'updatedAt': FieldValue.serverTimestamp(),
-          },
-          SetOptions(merge: true),
-        );
-        return true;
-      });
-    } catch (e) {
-      debugPrint('Coach quota write failed: $e');
-      return false;
     }
   }
 
@@ -306,14 +253,21 @@ class WorkoutCoachService {
     }
 
     final prompt = _buildPrompt(context);
-    final raw = await _ai.completeJson(task: 'coach', prompt: prompt);
-    if (raw == null) return const CoachResult(null, error: 'offline');
+    final response = await _ai.completeJson(task: 'coach', prompt: prompt);
+    final raw = response.text;
+    if (raw == null) {
+      return CoachResult(
+        null,
+        error: response.isQuota ? 'limit' : 'offline',
+        resetAt: response.quota?.resetAt,
+      );
+    }
 
     final plan = _parsePlan(raw);
     if (plan == null) return const CoachResult(null, error: 'invalid');
 
-    // Only now spend the quota: a failed AI call never costs a generation.
-    await _consumeQuota();
+    // The Worker already counted this generation (and refunds a failed AI
+    // call), so there is nothing to consume on the client.
     try {
       await _planRef(uid).set(plan.toMap());
     } catch (e) {

@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import '../app/fitgenie_theme.dart';
 import '../core/app_strings.dart';
 import '../domain/lift_math.dart';
+import '../domain/quota_rules.dart';
 import '../services/pro_service.dart';
 import '../services/workout_coach_service.dart';
 import '../widgets/app_snackbar.dart';
@@ -84,7 +85,11 @@ class _CoachScreenState extends State<CoachScreen> {
     if (result.plan == null) {
       final message = switch (result.error) {
         'no_history' => AppStrings.get('coach_no_history'),
-        'limit' => AppStrings.get('coach_limit_body'),
+        'limit' => result.resetAt == null
+            ? AppStrings.get('coach_limit_body')
+            : AppStrings.get('ai_quota_body', params: {
+                'time': formatQuotaReset(result.resetAt),
+              }),
         _ => AppStrings.get('coach_error'),
       };
       AppSnackbar.showInfo(context, message);

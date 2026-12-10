@@ -3,13 +3,57 @@ import 'dart:async';
 
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../core/app_strings.dart';
 import '../core/language_provider.dart';
+import '../domain/quota_rules.dart';
 import 'pro_service.dart';
+
+/// Why a Worker call produced no text.
+enum AIError {
+  none,
+
+  /// No network, timeout, or the Worker answered with a 5xx.
+  offline,
+
+  /// The Worker said the plan's limit for this task is used up (HTTP 429).
+  quota,
+
+  /// The Firebase ID token was rejected (or the user is signed out).
+  unauthorized,
+}
+
+/// Result of one Worker call. [text] is null whenever [error] is not none.
+class AIResponse {
+  final String? text;
+  final AIError error;
+  final ServerQuota? quota;
+
+  const AIResponse(this.text, {this.error = AIError.none, this.quota});
+
+  const AIResponse.failed(this.error, {this.quota}) : text = null;
+
+  bool get ok => text != null;
+  bool get isQuota => error == AIError.quota;
+
+  /// `11 Dec, 5:00 AM` - empty when the Worker did not send a reset time.
+  String get resetLabel => formatQuotaReset(quota?.resetAt);
+}
+
+final Random _requestRandom = Random.secure();
+
+/// Short random id so a client retry is not counted twice by the Worker.
+String newAIRequestId() {
+  final now = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+  final noise = List.generate(8, (_) => _requestRandom.nextInt(36))
+      .map((n) => n.toRadixString(36))
+      .join();
+  return 'r$now$noise';
+}
 
 class AIService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -24,27 +68,36 @@ class AIService {
   static bool get isConfigured =>
       _proxyUrl.isNotEmpty && !_proxyUrl.contains('YOUR-SUBDOMAIN');
 
-  Future<String?> _callProxy({
-    required String task, // 'chat' | 'scan'
+  Future<AIResponse> _callProxy({
+    required String task, // 'chat' | 'scan' | 'coach' | 'mealplan' | 'report'
     required String prompt,
     String? imageBase64,
   }) async {
-    if (!isConfigured) return null;
+    if (!isConfigured) return const AIResponse.failed(AIError.offline);
 
     final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return null;
+    if (user == null) return const AIResponse.failed(AIError.unauthorized);
+
+    // Same id for every attempt of this call, so the Worker never bills a
+    // retry twice. The time zone decides the server's day/week quota boundary.
+    final requestId = newAIRequestId();
+    final offsetMinutes = DateTime.now().timeZoneOffset.inMinutes;
+    final ianaZone = _ianaTimeZone();
 
     for (int attempt = 0; attempt < 2; attempt++) {
       try {
         // Retry par token force-refresh hota hai (expired token / ghalat auth).
         final token = await user.getIdToken(attempt > 0) ?? '';
-        if (token.isEmpty) return null;
+        if (token.isEmpty) return const AIResponse.failed(AIError.unauthorized);
         final res = await http
             .post(
               Uri.parse(_proxyUrl),
               headers: {
                 'Content-Type': 'application/json',
                 'Authorization': 'Bearer $token',
+                'X-Request-Id': requestId,
+                'X-Timezone-Offset': '$offsetMinutes',
+                if (ianaZone != null) 'X-Timezone': ianaZone,
               },
               body: jsonEncode({
                 'task': task,
@@ -59,9 +112,16 @@ class AIService {
           final text = data['text'];
           if (text is String && text.trim().isNotEmpty) {
             debugPrint('✅ Proxy ok (${data['model']})');
-            return text.trim();
+            return AIResponse(text.trim());
           }
-          return null;
+          return const AIResponse.failed(AIError.offline);
+        }
+
+        // Server-side limit: retrying cannot help until the period resets.
+        final quota = ServerQuota.tryParse(res.statusCode, res.body);
+        if (quota != null) {
+          debugPrint('⛔ Proxy quota: ${res.statusCode} ${res.body}');
+          return AIResponse.failed(AIError.quota, quota: quota);
         }
 
         debugPrint('⚠️ Proxy failed: ${res.statusCode} ${res.body}');
@@ -70,13 +130,24 @@ class AIService {
         // nahi ho sakta) to sync karwa kar ek dafa dobara try karo.
         final entitlement = res.statusCode == 402 || res.statusCode == 403;
         if (entitlement) await ProService.instance.refresh();
-        if (!retryable && !entitlement) return null;
+        if (!retryable && !entitlement) return const AIResponse.failed(AIError.offline);
       } catch (e) {
         debugPrint('⚠️ Proxy error: $e');
       }
       if (attempt == 0) await Future.delayed(const Duration(seconds: 2));
     }
-    return null;
+    return const AIResponse.failed(AIError.offline);
+  }
+
+  /// IANA zone when the platform reports one (`Europe/Berlin`), otherwise null
+  /// and the Worker uses the numeric offset we always send.
+  static String? _ianaTimeZone() {
+    try {
+      final name = DateTime.now().timeZoneName;
+      return name.contains('/') ? name : null;
+    } catch (_) {
+      return null;
+    }
   }
 
   static String _sanitizeInput(String input) {
@@ -169,7 +240,8 @@ All numbers should be integers. isHealthy should be boolean.''';
 
     final proxied = await _callProxy(
         task: 'scan', prompt: prompt, imageBase64: base64Image);
-    if (proxied != null) return MealAnalysis.fromJson(proxied);
+    final text = proxied.text;
+    if (text != null) return MealAnalysis.fromJson(text);
     return _getDefaultMealAnalysis();
   }
 
@@ -196,11 +268,11 @@ All numbers should be integers. isHealthy should be boolean.''';
   /// plan / weekly report features, which all parse strict JSON back.
   /// Returns null when the Worker is unreachable (callers must not consume
   /// quota then).
-  Future<String?> completeJson({
+  Future<AIResponse> completeJson({
     required String task,
     required String prompt,
   }) async {
-    if (!isConfigured) return null;
+    if (!isConfigured) return const AIResponse.failed(AIError.offline);
     return _callProxy(task: task, prompt: prompt);
   }
 
@@ -252,10 +324,15 @@ Tu "FitGenie" hai ek friendly AI Fitness Coach!
 Max 150 words:''';
 
       final result = await _callProxy(task: 'chat', prompt: prompt);
-      if (result != null) {
-        final formatted = _formatResponse(_validateResponse(result));
+      final text = result.text;
+      if (text != null) {
+        final formatted = _formatResponse(_validateResponse(text));
         unawaited(_saveChatHistory(uid, cleanMessage, formatted));
         return formatted;
+      }
+      if (result.isQuota) {
+        return AppStrings.get('ai_quota_body')
+            .replaceAll('{time}', result.resetLabel);
       }
 
       return _getSmartOfflineResponse(cleanMessage, userContext);
@@ -444,7 +521,8 @@ Client: ${userContext['name']}, Level: $level
 Format: 🔥 Name | ⚡ Warm-up | 💪 Main (5-6 exercises sets x reps) | 🧘 Cool down | 💡 Tip''';
 
       final result = await _callProxy(task: 'chat', prompt: prompt);
-      if (result != null) return _formatResponse(_validateResponse(result));
+      final text = result.text;
+      if (text != null) return _formatResponse(_validateResponse(text));
       return _getOfflineWorkout(cleanType);
     } catch (e) {
       return _getOfflineWorkout(cleanType);

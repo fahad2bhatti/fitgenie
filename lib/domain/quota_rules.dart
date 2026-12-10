@@ -3,6 +3,8 @@
 // Small pure helpers shared by the quota services and the meal reminder
 // scheduler. Kept dependency-free so they can be unit-tested.
 
+import 'dart:convert';
+
 /// Local `yyyy-MM-dd` key used by the quote/usage documents.
 String dayKeyOf(DateTime date) {
   final m = date.month.toString().padLeft(2, '0');
@@ -70,4 +72,58 @@ List<({int hour, int minute})> filterQuietHours(
             quietEndMinutes: quietEndMinutes,
           ))
       .toList();
+}
+
+/// Server-reported quota state, parsed from a `429 {error:"quota", ...}` body.
+/// The Worker is the only enforcement point; this is just so the UI can say
+/// when the limit resets.
+class ServerQuota {
+  final int limit;
+  final int used;
+  final String period; // 'day' | 'week'
+  final DateTime? resetAt; // local time
+  final bool pro;
+
+  const ServerQuota({
+    required this.limit,
+    required this.used,
+    required this.period,
+    required this.resetAt,
+    required this.pro,
+  });
+
+  /// Returns null when the response is not a quota rejection (e.g. a plain
+  /// rate-limit 429 or a 5xx), so callers keep their existing retry behavior.
+  static ServerQuota? tryParse(int statusCode, String body) {
+    if (statusCode != 429) return null;
+    try {
+      final data = jsonDecode(body);
+      if (data is! Map || data['error'] != 'quota') return null;
+      final rawReset = data['resetAt']?.toString();
+      return ServerQuota(
+        limit: (data['limit'] as num?)?.toInt() ?? 0,
+        used: (data['used'] as num?)?.toInt() ?? 0,
+        period: (data['period'] ?? 'day').toString(),
+        resetAt: rawReset == null ? null : DateTime.tryParse(rawReset)?.toLocal(),
+        pro: data['pro'] == true,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+const _months = [
+  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
+  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+];
+
+/// Short, language-neutral label for a reset moment: `11 Dec, 5:00 AM`.
+String formatQuotaReset(DateTime? at) {
+  if (at == null) return '';
+  final local = at.toLocal();
+  final hour12 = local.hour % 12 == 0 ? 12 : local.hour % 12;
+  final minute = local.minute.toString().padLeft(2, '0');
+  final suffix = local.hour < 12 ? 'AM' : 'PM';
+  return '${local.day} ${_months[local.month - 1]}, $hour12:$minute $suffix';
 }
