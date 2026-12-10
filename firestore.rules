@@ -6,9 +6,6 @@ service cloud.firestore {
       return request.auth != null && request.auth.uid == userId;
     }
 
-    // User profile + ALL nested subcollections
-    // (goals, weightLogs, dailyLogs, entries, workouts, customWorkouts,
-    //  recentFoods, savedMeals, aiChats, settings, ...)
     match /users/{userId} {
       allow read: if isOwner(userId);
       allow delete: if isOwner(userId);
@@ -20,39 +17,95 @@ service cloud.firestore {
       allow update: if isOwner(userId) &&
         !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']);
 
-      match /{document=**} {
+      // ---- Profile subcollections the app reads/writes ----
+      // (No `{document=**}` wildcard: every path below is deliberate.)
+
+      match /goals/{docId} {
         allow read, write: if isOwner(userId);
       }
 
-      // ---- Pro features: owner-only, explicit for reviewability ----
-      // Badge unlocks (written by the client once, read by the app)
+      match /settings/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // Nutrition: dailyLogs/{yyyy-MM-dd} + its entries subcollection.
+      match /dailyLogs/{dayKey} {
+        allow read, write: if isOwner(userId);
+
+        match /entries/{entryId} {
+          allow read, write: if isOwner(userId);
+        }
+      }
+
+      match /workouts/{workoutId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /customWorkouts/{workoutId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /weightLogs/{logId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /recentFoods/{foodId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /savedMeals/{mealId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /aiChats/{chatId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      match /coachTips/{tipId} {
+        allow read, write: if isOwner(userId);
+      }
+
+      // ---- Pro features ----
+      // Badge unlocks: client-written once, low risk.
       match /badges/{badgeId} {
         allow read, write: if isOwner(userId);
       }
-      // Cached AI coach plan per day (no re-billing on re-open)
-      match /coachPlans/{dayKey} {
-        allow read, write: if isOwner(userId);
-      }
-      // Full-day meal plan per day
-      match /mealPlans/{dayKey} {
-        allow read, write: if isOwner(userId);
-      }
-      // Weekly report + cached Sunday suggestion
-      match /reports/{weekKey} {
-        allow read, write: if isOwner(userId);
-      }
-      // Weekly streak freeze (Pro)
+      // Weekly streak freeze: client-written, low risk.
       match /streakFreezes/{weekKey} {
         allow read, write: if isOwner(userId);
       }
-      // Lifetime counters for badges (scans, PRs, heavy lifts)
+      // Cached AI coach plan per day (no re-billing on re-open).
+      match /coachPlans/{dayKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Full-day meal plan per day.
+      match /mealPlans/{dayKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Weekly report + cached Sunday suggestion.
+      match /reports/{weekKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Lifetime counters for badges (scans, PRs, heavy lifts).
       match /stats/{docId} {
         allow read, write: if isOwner(userId);
       }
-      // Client-side quota mirrors (Worker remains the source of truth)
+
+      // AI usage mirrors. The Worker (Admin SDK) writes these after every
+      // successful AI call; clients may only read them for the quota chips, so
+      // a reset counter cannot unlock extra AI calls.
       match /usage/{docId} {
-        allow read, write: if isOwner(userId);
+        allow read: if isOwner(userId);
+        allow write: if false;
       }
+    }
+
+    // Server-only quota counters and request-id dedupe (Cloudflare Worker).
+    match /quota/{docId} {
+      allow read, write: if false;
+    }
+    match /quotaIdem/{docId} {
+      allow read, write: if false;
     }
 
     // Default deny for everything else
