@@ -68,46 +68,142 @@ class _ShellScreenState extends State<ShellScreen> {
           ],
         ),
       ),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: FitGenieTheme.card2,
-          border: Border(top: BorderSide(color: FitGenieTheme.border)),
+      bottomNavigationBar: _buildBottomBar(),
+    );
+  }
+
+  // Floating pill bottom bar in the original theme colours.
+  // Navigation behaviour is unchanged: same five tabs, same indices.
+  Widget _buildBottomBar() {
+    final items = <(IconData, IconData, String)>[
+      (Icons.home_outlined, Icons.home, AppStrings.get('shell_nav_home')),
+      (
+        Icons.restaurant_outlined,
+        Icons.restaurant,
+        AppStrings.get('shell_nav_nutrition'),
+      ),
+      (
+        Icons.fitness_center_outlined,
+        Icons.fitness_center,
+        AppStrings.get('shell_nav_workout'),
+      ),
+      (
+        Icons.trending_up_outlined,
+        Icons.trending_up,
+        AppStrings.get('shell_nav_progress'),
+      ),
+      (
+        Icons.person_outline,
+        Icons.person,
+        AppStrings.get('shell_nav_profile'),
+      ),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        decoration: BoxDecoration(
+          color: FitGenieTheme.card,
+          borderRadius: BorderRadius.circular(28),
+          border: Border.all(color: FitGenieTheme.border),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 20,
+              offset: const Offset(0, 8),
+            ),
+          ],
         ),
-        child: BottomNavigationBar(
-          currentIndex: _currentIndex,
-          onTap: (index) => setState(() => _currentIndex = index),
-          type: BottomNavigationBarType.fixed,
-          backgroundColor: FitGenieTheme.card2,
-          selectedItemColor: FitGenieTheme.primary,
-          unselectedItemColor: FitGenieTheme.muted,
-          selectedFontSize: 12,
-          unselectedFontSize: 11,
-          elevation: 0,
-          items: [
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.home_outlined),
-              activeIcon: const Icon(Icons.home),
-              label: AppStrings.get('shell_nav_home'),
+        child: Row(
+          children: [
+            for (int i = 0; i < items.length; i++)
+              Expanded(child: _buildBottomBarItem(i, items[i])),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildBottomBarItem(int index, (IconData, IconData, String) item) {
+    final selected = _currentIndex == index;
+    final isCenter = index == 2;
+
+    if (isCenter) {
+      return InkWell(
+        onTap: () => setState(() => _currentIndex = index),
+        borderRadius: BorderRadius.circular(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Transform.translate(
+              offset: const Offset(0, -14),
+              child: Container(
+                width: 52,
+                height: 52,
+                decoration: BoxDecoration(
+                  color: FitGenieTheme.primary,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: FitGenieTheme.bg, width: 4),
+                  boxShadow: [
+                    BoxShadow(
+                      color: FitGenieTheme.primary.withValues(alpha: 0.45),
+                      blurRadius: 16,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Icon(
+                  selected ? item.$2 : item.$1,
+                  color: FitGenieTheme.onPrimary,
+                  size: 26,
+                ),
+              ),
             ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.restaurant_outlined),
-              activeIcon: const Icon(Icons.restaurant),
-              label: AppStrings.get('shell_nav_nutrition'),
+            Transform.translate(
+              offset: const Offset(0, -10),
+              child: Text(
+                item.$3,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: selected ? 12 : 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected
+                      ? FitGenieTheme.primary
+                      : FitGenieTheme.muted,
+                ),
+              ),
             ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.fitness_center_outlined),
-              activeIcon: const Icon(Icons.fitness_center),
-              label: AppStrings.get('shell_nav_workout'),
+          ],
+        ),
+      );
+    }
+
+    return InkWell(
+      onTap: () => setState(() => _currentIndex = index),
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              selected ? item.$2 : item.$1,
+              color: selected ? FitGenieTheme.primary : FitGenieTheme.muted,
+              size: 24,
             ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.trending_up_outlined),
-              activeIcon: const Icon(Icons.trending_up),
-              label: AppStrings.get('shell_nav_progress'),
-            ),
-            BottomNavigationBarItem(
-              icon: const Icon(Icons.person_outline),
-              activeIcon: const Icon(Icons.person),
-              label: AppStrings.get('shell_nav_profile'),
+            const SizedBox(height: 4),
+            Text(
+              item.$3,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: selected ? 12 : 11,
+                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                color: selected ? FitGenieTheme.primary : FitGenieTheme.muted,
+              ),
             ),
           ],
         ),
