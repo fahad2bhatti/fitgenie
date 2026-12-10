@@ -97,6 +97,8 @@ Future<void> main() async {
   try {
     await NotificationService().initialize();
     await NotificationService().scheduleFromSavedOrDefault();
+    await NotificationService().scheduleMealReminders();
+    await NotificationService().scheduleWeeklyReportReminder();
     debugPrint('Notifications initialized');
   } catch (e) {
     debugPrint('Notification error: $e');

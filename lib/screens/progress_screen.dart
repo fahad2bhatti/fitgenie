@@ -9,6 +9,9 @@ import '../core/app_strings.dart';
 import '../widgets/fg_card.dart';
 import '../widgets/app_snackbar.dart';
 import '../services/ai_service.dart';
+import 'achievements_screen.dart';
+import 'advanced_stats_screen.dart';
+import 'weekly_report_screen.dart';
 
 class ProgressScreen extends StatefulWidget {
   final String userId;
@@ -370,6 +373,9 @@ Short motivating feedback do (2-3 lines max) with tips.''',
             _buildWeekHero(),
             const SizedBox(height: 12),
 
+            _buildReportsRow(),
+            const SizedBox(height: 12),
+
             _buildAIInsightCard(),
             const SizedBox(height: 12),
 
@@ -383,6 +389,73 @@ Short motivating feedback do (2-3 lines max) with tips.''',
             const SizedBox(height: 40),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Entries to the report, advanced stats and achievements screens.
+  Widget _buildReportsRow() {
+    return Row(
+      children: [
+        Expanded(
+          child: _entryTile(
+            Icons.insights_rounded,
+            AppStrings.get('report_title'),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => WeeklyReportScreen(userId: widget.userId)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _entryTile(
+            Icons.bar_chart_rounded,
+            AppStrings.get('stats_title'),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                  builder: (_) => AdvancedStatsScreen(userId: widget.userId)),
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: _entryTile(
+            Icons.emoji_events_rounded,
+            AppStrings.get('badges_title'),
+            () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => const AchievementsScreen()),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _entryTile(IconData icon, String label, VoidCallback onTap) {
+    return FGCard(
+      onTap: onTap,
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      child: Column(
+        children: [
+          Icon(icon, size: 20, color: FitGenieTheme.primary),
+          const SizedBox(height: 6),
+          Text(
+            label,
+            maxLines: 2,
+            textAlign: TextAlign.center,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(
+              color: FitGenieTheme.textSecondary,
+              fontSize: 10,
+              fontWeight: FontWeight.w600,
+              height: 1.2,
+            ),
+          ),
+        ],
       ),
     );
   }

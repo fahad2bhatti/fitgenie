@@ -2,6 +2,7 @@
 
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz_data;
@@ -9,6 +10,11 @@ import 'package:flutter_timezone/flutter_timezone.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../core/app_strings.dart';
 import '../core/hive_boxes.dart';
+import '../core/app_navigator.dart';
+import '../domain/quota_rules.dart';
+import 'pro_service.dart';
+import '../screens/meal_plan_screen.dart';
+import '../screens/weekly_report_screen.dart';
 
 class NotificationService {
   static final NotificationService _instance = NotificationService._internal();
@@ -73,7 +79,27 @@ class NotificationService {
   // ============ ON NOTIFICATION TAPPED ============
   void _onNotificationTapped(NotificationResponse response) {
     debugPrint('Notification tapped: ${response.payload}');
-    // Handle notification tap - navigate to specific screen if needed
+    _routeFromPayload(response.payload);
+  }
+
+  /// Tapping a meal reminder opens today's meal plan; the weekly report
+  /// opens the report screen. Anything else just opens the app.
+  Future<void> _routeFromPayload(String? payload) async {
+    if (payload == null || payload.isEmpty) return;
+    final uid = FirebaseAuth.instance.currentUser?.uid;
+    if (uid == null) return;
+    final navigator = appNavigatorKey.currentState;
+    if (navigator == null) return;
+    switch (payload) {
+      case 'meal_plan':
+        await navigator.push(MaterialPageRoute(
+          builder: (_) => MealPlanScreen(userId: uid),
+        ));
+      case 'weekly_report':
+        await navigator.push(MaterialPageRoute(
+          builder: (_) => WeeklyReportScreen(userId: uid),
+        ));
+    }
   }
 
   // ============ NOTIFICATION DETAILS ============
@@ -210,6 +236,7 @@ class NotificationService {
     required String channelDescription,
     bool repeatDaily = true,
     int dayOffset = 0,
+    String? payload,
   }) async {
     try {
       final now = tz.TZDateTime.now(tz.local);
@@ -243,6 +270,7 @@ class NotificationService {
           channelName: channelName,
           channelDescription: channelDescription,
         ),
+        payload: payload,
         androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
         uiLocalNotificationDateInterpretation:
             UILocalNotificationDateInterpretation.absoluteTime,
@@ -452,4 +480,157 @@ class NotificationService {
       );
     }
   }
+
+  // ============ MEAL REMINDERS (PRO: CUSTOM + QUIET HOURS) ============
+  static const String _mealPrefsKey = 'meal_reminder_settings';
+  static const int _mealReminderBaseId = 40;
+  static const int _weeklyReportId = 50;
+
+  static const Map<String, dynamic> _defaultMealReminders = {
+    'enabled': true,
+    'breakfastHour': 9,
+    'breakfastMinute': 0,
+    'lunchHour': 13,
+    'lunchMinute': 30,
+    'dinnerHour': 20,
+    'dinnerMinute': 0,
+    'quietStartHour': 22,
+    'quietStartMinute': 0,
+    'quietEndHour': 7,
+    'quietEndMinute': 0,
+  };
+
+  /// Free users always get these fixed times.
+  static const int _freeBreakfastHour = 9;
+  static const int _freeBreakfastMinute = 0;
+  static const int _freeLunchHour = 13;
+  static const int _freeLunchMinute = 30;
+  static const int _freeDinnerHour = 20;
+  static const int _freeDinnerMinute = 0;
+
+  int _intPref(dynamic value, int fallback) =>
+      value is num ? value.toInt() : fallback;
+
+  /// Saved meal reminder settings with defaults filled in.
+  Map<String, dynamic> mealReminderSettings() {
+    final result = Map<String, dynamic>.from(_defaultMealReminders);
+    try {
+      final raw = HiveBoxes.settingsBox.get(_mealPrefsKey);
+      if (raw is Map) result.addAll(Map<String, dynamic>.from(raw));
+    } catch (e) {
+      debugPrint('Meal reminder prefs read failed: $e');
+    }
+    return result;
+  }
+
+  Future<void> saveMealReminderSettings(Map<String, dynamic> updates) async {
+    final merged = mealReminderSettings()
+      ..addAll(updates);
+    try {
+      await HiveBoxes.settingsBox.put(_mealPrefsKey, merged);
+    } catch (e) {
+      debugPrint('Meal reminder prefs save failed: $e');
+    }
+    await scheduleMealReminders();
+  }
+
+  Future<void> cancelMealReminders() async {
+    for (var i = 0; i < 3; i++) {
+      await _notifications.cancel(_mealReminderBaseId + i);
+    }
+  }
+
+  /// Schedules breakfast/lunch/dinner. Free = fixed times, no quiet hours.
+  /// Pro = own times, and reminders inside quiet hours are skipped.
+  Future<void> scheduleMealReminders() async {
+    await cancelMealReminders();
+    final settings = mealReminderSettings();
+    if (settings['enabled'] != true) return;
+
+    final isPro = ProService.instance.isPro;
+    final quietStart = isPro
+        ? _intPref(settings['quietStartHour'], 22) * 60 +
+            _intPref(settings['quietStartMinute'], 0)
+        : 0;
+    final quietEnd = isPro
+        ? _intPref(settings['quietEndHour'], 7) * 60 +
+            _intPref(settings['quietEndMinute'], 0)
+        : 0;
+
+    final slots = <({int hour, int minute, String body})>[
+      (
+        hour: isPro ? _intPref(settings['breakfastHour'], 9) : _freeBreakfastHour,
+        minute: isPro
+            ? _intPref(settings['breakfastMinute'], 0)
+            : _freeBreakfastMinute,
+        body: AppStrings.get('meal_notif_body_breakfast'),
+      ),
+      (
+        hour: isPro ? _intPref(settings['lunchHour'], 13) : _freeLunchHour,
+        minute: isPro
+            ? _intPref(settings['lunchMinute'], 30)
+            : _freeLunchMinute,
+        body: AppStrings.get('meal_notif_body_lunch'),
+      ),
+      (
+        hour: isPro ? _intPref(settings['dinnerHour'], 20) : _freeDinnerHour,
+        minute: isPro
+            ? _intPref(settings['dinnerMinute'], 0)
+            : _freeDinnerMinute,
+        body: AppStrings.get('meal_notif_body_dinner'),
+      ),
+    ];
+
+    for (var i = 0; i < slots.length; i++) {
+      final slot = slots[i];
+      if (isPro &&
+          isQuietTime(slot.hour * 60 + slot.minute,
+              quietStartMinutes: quietStart, quietEndMinutes: quietEnd)) {
+        continue;
+      }
+      await _scheduleDailyNotification(
+        id: _mealReminderBaseId + i,
+        title: AppStrings.get('meal_notif_title'),
+        body: slot.body,
+        hour: slot.hour,
+        minute: slot.minute,
+        channelId: 'meal_reminders',
+        channelName: AppStrings.get('meal_push_channel'),
+        channelDescription: AppStrings.get('meal_push_channel_desc'),
+        payload: 'meal_plan',
+      );
+    }
+  }
+
+  /// Sunday-evening weekly report reminder. Pro only (re-locks on expiry).
+  Future<void> scheduleWeeklyReportReminder() async {
+    await _notifications.cancel(_weeklyReportId);
+    if (!ProService.instance.isPro) return;
+    try {
+      final now = tz.TZDateTime.now(tz.local);
+      var next = tz.TZDateTime(tz.local, now.year, now.month, now.day, 19, 0);
+      while (next.weekday != DateTime.sunday || next.isBefore(now)) {
+        next = next.add(const Duration(days: 1));
+      }
+      await _notifications.zonedSchedule(
+        _weeklyReportId,
+        AppStrings.get('push_report_title'),
+        AppStrings.get('push_report_body'),
+        next,
+        _getNotificationDetails(
+          channelId: 'weekly_report',
+          channelName: AppStrings.get('push_report_channel'),
+          channelDescription: AppStrings.get('push_report_channel_desc'),
+        ),
+        payload: 'weekly_report',
+        androidScheduleMode: AndroidScheduleMode.inexactAllowWhileIdle,
+        uiLocalNotificationDateInterpretation:
+            UILocalNotificationDateInterpretation.absoluteTime,
+        matchDateTimeComponents: DateTimeComponents.dayOfWeekAndTime,
+      );
+    } catch (e) {
+      debugPrint('Weekly report reminder failed: $e');
+    }
+  }
+
 }

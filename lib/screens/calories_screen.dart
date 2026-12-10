@@ -10,6 +10,10 @@ import '../core/app_strings.dart';
 import 'food_search_screen.dart';
 import 'saved_meals_screen.dart';
 import 'meal_scanner_screen.dart';
+import 'meal_plan_screen.dart';
+import '../data/desi_meals_data.dart';
+import '../domain/nutrition_gaps.dart';
+import '../services/pro_service.dart';
 import '../widgets/medical_disclaimer.dart';
 
 class CaloriesScreen extends StatefulWidget {
@@ -886,6 +890,118 @@ class _CaloriesScreenState extends State<CaloriesScreen> {
   // 📊 SUMMARY CARD
   // ============================================================
 
+  /// Pro: "Protein is 42 g short — add X". Hidden when on track.
+  Widget _buildNutrientGapCard() {
+    final gap = findNutrientGap(
+      calories: calories,
+      protein: protein,
+      carbs: carbs,
+      fats: fats,
+      caloriesGoal: caloriesGoal,
+      proteinGoal: proteinGoal,
+      carbsGoal: carbsGoal,
+      fatsGoal: fatsGoal,
+      pool: DesiMealsData.all,
+    );
+    final text = gap == null
+        ? AppStrings.get('meal_gap_done')
+        : AppStrings.get('meal_gap_${gap.kind}', params: {
+            'grams': '${gap.amount}',
+            'food': gap.food,
+          });
+
+    return FGCard(
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: FitGenieTheme.teal.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(
+              gap == null
+                  ? Icons.check_rounded
+                  : Icons.lightbulb_outline_rounded,
+              size: 18,
+              color: FitGenieTheme.teal,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  AppStrings.get('meal_gap_title').toUpperCase(),
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  text,
+                  style: const TextStyle(
+                      color: FitGenieTheme.textSecondary,
+                      fontSize: 12,
+                      height: 1.4),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Entry point for the full-day desi meal plan.
+  Widget _buildMealPlanEntryCard() {
+    final isPro = ProService.instance.isPro;
+    return FGCard(
+      onTap: () async {
+        await Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => MealPlanScreen(userId: widget.userId),
+          ),
+        );
+        if (mounted) await _load();
+      },
+      padding: const EdgeInsets.all(14),
+      child: Row(
+        children: [
+          const Icon(Icons.restaurant_menu_rounded,
+              color: FitGenieTheme.primary, size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              AppStrings.get('meal_plan_title'),
+              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+            ),
+          ),
+          if (!isPro)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+              decoration: BoxDecoration(
+                color: FitGenieTheme.primary.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                AppStrings.get('pro_badge'),
+                style: const TextStyle(
+                  color: FitGenieTheme.primary,
+                  fontSize: 9,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          const Icon(Icons.chevron_right_rounded,
+              size: 20, color: FitGenieTheme.muted),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSummaryCard() {
     final t = Theme.of(context).textTheme;
     final remaining = caloriesGoal - calories;
@@ -1435,6 +1551,12 @@ class _CaloriesScreenState extends State<CaloriesScreen> {
                 const SizedBox(height: 8),
 
                 _buildSummaryCard(),
+                if (ProService.instance.isPro && _isToday) ...[
+                  const SizedBox(height: 12),
+                  _buildNutrientGapCard(),
+                ],
+                const SizedBox(height: 12),
+                _buildMealPlanEntryCard(),
                 const SizedBox(height: 12),
                 _buildQuickActions(),
                 const SizedBox(height: 12),

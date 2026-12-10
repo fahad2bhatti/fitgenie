@@ -31,6 +31,7 @@ class BadgeService {
   final ValueNotifier<BadgeDef?> latestUnlock = ValueNotifier(null);
 
   bool _evaluating = false;
+  DateTime? _lastEvaluateAt;
 
   String? get _uid => FirebaseAuth.instance.currentUser?.uid;
 
@@ -53,7 +54,7 @@ class BadgeService {
     } catch (e) {
       debugPrint('Badge scan counter failed: $e');
     }
-    await evaluate();
+    await evaluate(force: true);
   }
 
   /// Called when a working set beats an earlier PR (and/or is a heavy lift).
@@ -69,7 +70,7 @@ class BadgeService {
     } catch (e) {
       debugPrint('Badge PR counter failed: $e');
     }
-    await evaluate();
+    await evaluate(force: true);
   }
 
   // ---------------------------------------------------------------------------
@@ -77,12 +78,21 @@ class BadgeService {
   // ---------------------------------------------------------------------------
 
   /// Recomputes stats and unlocks any badge whose target is met.
-  /// Returns the badges unlocked by this call.
-  Future<List<BadgeDef>> evaluate({bool notify = true}) async {
+  /// Returns the badges unlocked by this call. Pass [force] to bypass the
+  /// 5-minute throttle (used by the event hooks and the workout finish).
+  Future<List<BadgeDef>> evaluate(
+      {bool notify = true, bool force = false}) async {
     if (_evaluating) return const [];
     final uid = _uid;
     if (uid == null) return const [];
+    final last = _lastEvaluateAt;
+    if (!force &&
+        last != null &&
+        DateTime.now().difference(last) < const Duration(minutes: 5)) {
+      return const [];
+    }
     _evaluating = true;
+    _lastEvaluateAt = DateTime.now();
     try {
       final unlockedIds = await unlockedBadgeIds();
       final stats = await computeStats(uid);
@@ -154,6 +164,7 @@ class BadgeService {
     int sessions = 0;
     double volume = 0;
     final workoutDays = <String>{};
+    final freezeWeeks = await _freezeWeeks(uid);
 
     try {
       final snap = await _userDoc(uid)
@@ -229,7 +240,6 @@ class BadgeService {
             steps >= stepsGoal;
       }
 
-      final freezeWeeks = await _freezeWeeks(uid);
       perfectDayStreak = _trailingStreak(
         (day) => perfect(dayKeyOf(day)),
         freezeWeeks: freezeWeeks,
@@ -276,7 +286,6 @@ class BadgeService {
       }
     }
 
-    final freezeWeeks = await _freezeWeeks(uid);
     final streak = _trailingStreak(
       (day) => workoutDays.contains(dayKeyOf(day)),
       freezeWeeks: freezeWeeks,
