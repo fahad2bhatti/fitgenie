@@ -675,10 +675,12 @@ class _DashboardScreenState extends State<DashboardScreen>
   }
 
   String _getStepStatusText() {
-    if (!_stepCounterHasPermission)
+    if (!_stepCounterHasPermission) {
       return AppStrings.get('dashboard_step_tap_enable');
-    if (!_stepCounterInitialized)
+    }
+    if (!_stepCounterInitialized) {
       return AppStrings.get('dashboard_step_initializing');
+    }
 
     if (!_stepCounterService.isSensorAvailable) {
       return AppStrings.get('dashboard_step_sensor_unavailable');

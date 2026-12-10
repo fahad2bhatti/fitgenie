@@ -128,7 +128,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final todayInfo = WorkoutPlansData.getTodayInfo();
     final isRestDay = todayInfo['tag'] == 'rest';
     final dayLabel =
-        '${todayInfo['day'] ?? AppStrings.get('workout_today')}'.toUpperCase();
+        (todayInfo['day'] ?? AppStrings.get('workout_today')).toUpperCase();
     final ghost = dayLabel.length >= 3 ? dayLabel.substring(0, 3) : dayLabel;
 
     void start() {
@@ -210,7 +210,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${todayInfo['type'] ?? AppStrings.get('workout_fallback_type')}',
+                      todayInfo['type'] ?? AppStrings.get('workout_fallback_type'),
                       style: t.displayMedium
                           ?.copyWith(color: FitGenieTheme.onPrimary),
                       maxLines: 1,
@@ -1909,9 +1909,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
 
   Widget _buildSummary() {
     final t = Theme.of(context).textTheme;
-    final totalSets = _items.fold<int>(0, (sum, e) => sum + e.sets);
+    final totalSets = _items.fold<int>(0, (acc, e) => acc + e.sets);
     final doneSets = _items.fold<int>(
-        0, (sum, e) => sum + (e.doneSets > e.sets ? e.sets : e.doneSets));
+        0, (acc, e) => acc + (e.doneSets > e.sets ? e.sets : e.doneSets));
     final doneEx = _items.where((e) => e.doneSets >= e.sets).length;
     final minutes = widget.plan?.estimatedMinutes;
     final progress = totalSets == 0 ? 0.0 : doneSets / totalSets;

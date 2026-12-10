@@ -320,13 +320,12 @@ class _RingPainter extends CustomPainter {
   final double progress;
   final Color color;
   final Color trackColor;
-  final double strokeWidth;
+  final double strokeWidth = 6;
 
   const _RingPainter({
     required this.progress,
     required this.color,
     required this.trackColor,
-    this.strokeWidth = 6,
   });
 
   @override
