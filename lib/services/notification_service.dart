@@ -1,5 +1,6 @@
 // lib/services/notification_service.dart
 
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -12,11 +13,12 @@ import '../core/app_strings.dart';
 import '../core/hive_boxes.dart';
 import '../core/app_navigator.dart';
 import '../domain/quota_rules.dart';
+import '../domain/reminder_rules.dart';
 import 'pro_service.dart';
 import '../screens/meal_plan_screen.dart';
 import '../screens/weekly_report_screen.dart';
 
-class NotificationService {
+class NotificationService with WidgetsBindingObserver {
   static final NotificationService _instance = NotificationService._internal();
   factory NotificationService() => _instance;
   NotificationService._internal();
@@ -30,6 +32,58 @@ class NotificationService {
   static const int _motivationBaseId = 100; // IDs 100 .. 100+_motivationDays-1
   static const int _motivationDays = 30; // pre-schedule 30 days ahead
   static const String _customPrefsKey = 'notif_custom_settings';
+
+  // Reminders follow the Pro state: scheduled at startup, re-scheduled when
+  // the entitlement flips mid-session and re-checked on every app resume.
+  bool _proListenerAttached = false;
+  bool? _lastKnownPro;
+
+  /// Call once after [initialize] (startup) - safe to call twice.
+  void startProAwareReminders() {
+    if (_proListenerAttached) return;
+    _proListenerAttached = true;
+    _lastKnownPro = ProService.instance.isPro;
+    ProService.instance.addListener(_onProChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) return;
+    // The entitlement may have expired while the app was in the background
+    // (RevenueCat refresh / webhook), so re-apply the current plan's setup.
+    _lastKnownPro = ProService.instance.isPro;
+    unawaited(_applyReminderActions(const [
+      ReminderAction.rescheduleMeals,
+      ReminderAction.cancelWeeklyReport,
+      ReminderAction.scheduleWeeklyReport,
+    ]));
+  }
+
+  void _onProChanged() {
+    final pro = ProService.instance.isPro;
+    final actions =
+        reminderActionsFor(previousPro: _lastKnownPro, currentPro: pro);
+    if (actions.isEmpty) return;
+    _lastKnownPro = pro;
+    unawaited(_applyReminderActions(actions));
+  }
+
+  Future<void> _applyReminderActions(List<ReminderAction> actions) async {
+    if (actions.contains(ReminderAction.rescheduleMeals)) {
+      await scheduleMealReminders();
+    }
+    if (actions.contains(ReminderAction.cancelWeeklyReport)) {
+      await cancelWeeklyReportReminder();
+    }
+    if (actions.contains(ReminderAction.scheduleWeeklyReport)) {
+      await scheduleWeeklyReportReminder();
+    }
+  }
+
+  Future<void> cancelWeeklyReportReminder() async {
+    await _notifications.cancel(_weeklyReportId);
+  }
 
   // ============ INITIALIZE ============
   Future<void> initialize() async {
