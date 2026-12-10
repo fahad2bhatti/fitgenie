@@ -102,3 +102,4 @@ brag-output-*/
 .agents/
 opencode.json
 package-lock.json
+firestore-debug.log
