@@ -11,9 +11,13 @@ import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import '../services/ai_service.dart';
 import '../services/pro_service.dart';
+import '../services/badge_service.dart';
+import '../services/workout_coach_service.dart';
+import '../domain/lift_math.dart';
 import '../data/exercise_data.dart';
 import '../data/workout_plans_data.dart';
 import 'muscle_group_exercises_screen.dart';
+import 'coach_screen.dart';
 import 'workout_plan_screen.dart';
 import 'paywall_screen.dart';
 import 'my_library_screen.dart';
@@ -79,6 +83,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             _buildQuickStartCard(),
             const SizedBox(height: 12),
             _buildWeekStrip(),
+            const SizedBox(height: 14),
+            _buildCoachCard(),
             const SizedBox(height: 26),
             _buildSectionLabel('', AppStrings.get('workout_muscle'), ''),
             const SizedBox(height: 10),
@@ -122,7 +128,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
     final todayInfo = WorkoutPlansData.getTodayInfo();
     final isRestDay = todayInfo['tag'] == 'rest';
     final dayLabel =
-        '${todayInfo['day'] ?? AppStrings.get('workout_today')}'.toUpperCase();
+        (todayInfo['day'] ?? AppStrings.get('workout_today')).toUpperCase();
     final ghost = dayLabel.length >= 3 ? dayLabel.substring(0, 3) : dayLabel;
 
     void start() {
@@ -204,7 +210,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      '${todayInfo['type'] ?? AppStrings.get('workout_fallback_type')}',
+                      todayInfo['type'] ?? AppStrings.get('workout_fallback_type'),
                       style: t.displayMedium
                           ?.copyWith(color: FitGenieTheme.onPrimary),
                       maxLines: 1,
@@ -486,6 +492,83 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  // ============================================================
+  // 🤖 SMART WORKOUT COACH
+  // ============================================================
+  Widget _buildCoachCard() {
+    final isPro = ProService.instance.isPro;
+    return FGCard(
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => CoachScreen(userId: widget.userId)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: FitGenieTheme.ai.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Icon(Icons.auto_awesome_rounded,
+                color: FitGenieTheme.ai, size: 22),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        AppStrings.get('coach_title'),
+                        style: Theme.of(context).textTheme.titleMedium,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                    if (!isPro) ...[
+                      const SizedBox(width: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 5, vertical: 1),
+                        decoration: BoxDecoration(
+                          color:
+                              FitGenieTheme.primary.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          AppStrings.get('pro_badge'),
+                          style: const TextStyle(
+                            color: FitGenieTheme.primary,
+                            fontSize: 9,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  AppStrings.get('coach_sub'),
+                  style: const TextStyle(
+                      color: FitGenieTheme.muted, fontSize: 12),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded,
+              size: 22, color: FitGenieTheme.muted),
+        ],
       ),
     );
   }
@@ -992,6 +1075,10 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   late final List<_WorkoutItem> _items;
   final List<Map<String, dynamic>> _loggedSets = [];
   final Map<String, double> _lastWeights = {};
+  /// Prior sets per exercise (PR / heavy-lift detection baseline).
+  final Map<String, List<SetLog>> _exerciseHistory = {};
+  String? _momentBadge;
+  Timer? _momentBadgeTimer;
   final ValueNotifier<int> _elapsed = ValueNotifier<int>(0);
 
   Timer? _ticker;
@@ -1018,6 +1105,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   @override
   void dispose() {
     _ticker?.cancel();
+    _momentBadgeTimer?.cancel();
     _elapsed.dispose();
     super.dispose();
   }
@@ -1106,8 +1194,13 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           if (s is! Map) continue;
           final name = s['exercise'];
           final w = s['weight'];
-          if (name is String && w is num && !_lastWeights.containsKey(name)) {
-            _lastWeights[name] = w.toDouble();
+          if (name is String && w is num) {
+            if (!_lastWeights.containsKey(name)) {
+              _lastWeights[name] = w.toDouble();
+            }
+            (_exerciseHistory[name] ??= []).add(SetLog.fromMap(
+              Map<String, dynamic>.from(s),
+            ));
           }
         }
       }
@@ -1121,6 +1214,42 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       });
     } catch (e) {
       debugPrint('Last weights error: $e');
+    }
+
+    await _applyCoachHints();
+  }
+
+  /// Pro: prefill the suggested next weight and show the reps target.
+  /// Free: only the last session's weight/reps, no suggestion.
+  Future<void> _applyCoachHints() async {
+    try {
+      final last = await WorkoutCoachService.instance.lastPerformance();
+      final isPro = ProService.instance.isPro;
+      final suggestions = isPro
+          ? await WorkoutCoachService.instance.overloadSuggestions()
+          : const <String, NextSetSuggestion>{};
+      if (!mounted) return;
+      setState(() {
+        for (final item in _items) {
+          if (item.doneSets > 0) continue;
+          final suggestion = suggestions[item.name];
+          final past = last[item.name];
+          if (isPro && suggestion != null) {
+            item.weight = suggestion.weight;
+            item.coachHint = AppStrings.get('coach_next_set', params: {
+              'weight': formatWeight(suggestion.weight),
+              'reps': '${suggestion.reps}',
+            });
+          } else if (past != null) {
+            item.coachHint = AppStrings.get('coach_last_session', params: {
+              'weight': formatWeight(past.topWeight),
+              'reps': '${past.topReps}',
+            });
+          }
+        }
+      });
+    } catch (e) {
+      debugPrint('Coach hints error: $e');
     }
   }
 
@@ -1330,6 +1459,23 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
       'timestamp': DateTime.now().toIso8601String(),
     };
 
+    // PR / heavy-lift check against everything logged before this set.
+    final history = List<SetLog>.from(_exerciseHistory[item.name] ?? const []);
+    final record = liftRecord(history);
+    final freshSet = SetLog(
+      exercise: item.name,
+      weight: weight,
+      reps: repsNum,
+      timestamp: DateTime.now(),
+    );
+    final pr = detectPr(history: history, set: freshSet);
+    final heavy = isHeavyLift(weight, record.bestE1rm);
+    (_exerciseHistory[item.name] ??= []).add(freshSet);
+    if (pr.isPr || heavy) {
+      unawaited(BadgeService.instance.recordPr(heavy: heavy));
+      _showMomentBadge(pr, heavy, freshSet);
+    }
+
     item.weight = weight;
     item.doneSets++;
     item.setStartedAt = null; // agla set naye stopwatch se
@@ -1352,6 +1498,26 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
         }),
       );
     }
+  }
+
+  /// Short banner shown at the exact set that earned it.
+  void _showMomentBadge(PrCheck pr, bool heavy, SetLog set) {
+    if (!mounted) return;
+    final parts = <String>[];
+    if (pr.isPr) {
+      parts.add(AppStrings.get('workout_new_pr'));
+      parts.add(AppStrings.get('workout_est_1rm', params: {
+        'value': formatWeight(set.estimatedOneRm),
+      }));
+    }
+    if (heavy) parts.add(AppStrings.get('workout_heavy_lift'));
+    if (parts.isEmpty) return;
+
+    setState(() => _momentBadge = parts.join(' · '));
+    _momentBadgeTimer?.cancel();
+    _momentBadgeTimer = Timer(const Duration(seconds: 5), () {
+      if (mounted) setState(() => _momentBadge = null);
+    });
   }
 
   void _showAddExerciseSheet() {
@@ -1499,6 +1665,8 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
     );
 
     _ticker?.cancel();
+    // Achievement check for workout count, streak, volume, PR badges.
+    unawaited(BadgeService.instance.evaluate());
     if (!mounted) return;
     _showCompleteDialog(duration);
   }
@@ -1647,6 +1815,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
             24,
           ),
           children: [
+            if (_momentBadge != null) _buildMomentBanner(),
             _buildSummary(),
             _buildCoachTip(),
             const SizedBox(height: 22),
@@ -1663,6 +1832,38 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
           ],
         ),
         bottomNavigationBar: _buildBottomBar(),
+      ),
+    );
+  }
+
+  Widget _buildMomentBanner() {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        decoration: BoxDecoration(
+          color: FitGenieTheme.primary.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(FitGenieTheme.radiusMD),
+          border:
+              Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.45)),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.emoji_events_rounded,
+                color: FitGenieTheme.primary, size: 20),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _momentBadge!,
+                style: const TextStyle(
+                  color: FitGenieTheme.text,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1708,9 +1909,9 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
 
   Widget _buildSummary() {
     final t = Theme.of(context).textTheme;
-    final totalSets = _items.fold<int>(0, (sum, e) => sum + e.sets);
+    final totalSets = _items.fold<int>(0, (acc, e) => acc + e.sets);
     final doneSets = _items.fold<int>(
-        0, (sum, e) => sum + (e.doneSets > e.sets ? e.sets : e.doneSets));
+        0, (acc, e) => acc + (e.doneSets > e.sets ? e.sets : e.doneSets));
     final doneEx = _items.where((e) => e.doneSets >= e.sets).length;
     final minutes = widget.plan?.estimatedMinutes;
     final progress = totalSets == 0 ? 0.0 : doneSets / totalSets;
@@ -1930,6 +2131,19 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
+                  if (item.coachHint != null && !item.isDone) ...[
+                    const SizedBox(height: 3),
+                    Text(
+                      item.coachHint!,
+                      style: const TextStyle(
+                        color: FitGenieTheme.primary,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                   if (active && hasNotes) ...[
                     const SizedBox(height: 3),
                     Text(
@@ -2119,6 +2333,8 @@ class _WorkoutItem {
   final int restSeconds;
   final String? notes;
   double weight;
+  /// "Next: 82.5 kg × 9" (Pro) or "Last: 80 kg × 8" (free).
+  String? coachHint;
   int doneSets = 0;
 
   /// User ne "SKIP" dabaya

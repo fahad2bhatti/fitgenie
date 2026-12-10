@@ -11,6 +11,7 @@ import '../services/ad_manager.dart';
 import '../services/open_food_facts_service.dart';
 import '../services/pro_service.dart';
 import '../services/scan_quota_service.dart';
+import '../services/badge_service.dart';
 import '../widgets/medical_disclaimer.dart';
 import 'paywall_screen.dart';
 import 'dart:math' show min;
@@ -33,6 +34,7 @@ class _MealScannerScreenState extends State<MealScannerScreen>
   MealAnalysis? _analysis;
   bool _loading = false;
   String? _error;
+  int? _quotaLeft;
 
   late final AnimationController _pulseController;
   late final Animation<double> _pulseAnim;
@@ -47,6 +49,17 @@ class _MealScannerScreenState extends State<MealScannerScreen>
     _pulseAnim = Tween<double>(begin: 0.94, end: 1.06).animate(
       CurvedAnimation(parent: _pulseController, curve: Curves.easeInOut),
     );
+    _refreshQuotaChip();
+  }
+
+  /// "5/15 scans left today" chip next to the screen title.
+  Future<void> _refreshQuotaChip() async {
+    try {
+      final left = await ScanQuotaService.instance.remaining();
+      if (mounted) setState(() => _quotaLeft = left);
+    } catch (_) {
+      // Offline: keep the chip hidden instead of showing a wrong number.
+    }
   }
 
   // Daily scan limit: free ko dailyFree, Pro ko dailyPro.
@@ -118,9 +131,12 @@ class _MealScannerScreenState extends State<MealScannerScreen>
   Future<void> _consumeScanQuota() async {
     try {
       await ScanQuotaService.instance.tryConsume();
+      // Achievement counters (best effort, offline safe).
+      await BadgeService.instance.recordMealScan();
     } catch (e) {
       debugPrint('Scan quota update failed: $e');
     }
+    _refreshQuotaChip();
   }
 
   // Ad ready na ho (No fill) to scan free. Warna opt-in dialog, phir rewarded.
@@ -302,6 +318,31 @@ class _MealScannerScreenState extends State<MealScannerScreen>
     );
   }
 
+  /// "5/15 scans left today", hidden until the first successful read.
+  Widget _buildQuotaChip() {
+    final left = _quotaLeft;
+    if (left == null) return const SizedBox.shrink();
+    final limit = ScanQuotaService.instance.dailyLimit;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: FitGenieTheme.card,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: FitGenieTheme.border),
+      ),
+      child: Text(
+        AppStrings.get('quota_left_scans',
+            params: {'left': '$left', 'limit': '$limit'}),
+        style: const TextStyle(
+          color: FitGenieTheme.muted,
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    );
+  }
+
   void _showSnackBar(String message, {required bool isError}) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
@@ -342,6 +383,10 @@ class _MealScannerScreenState extends State<MealScannerScreen>
         padding: const EdgeInsets.fromLTRB(20, 4, 20, 20),
         child: Column(
           children: [
+            Align(
+              alignment: Alignment.centerRight,
+              child: _buildQuotaChip(),
+            ),
             // ==========================================
             // 🎯 SCAN FRAME / IMAGE PREVIEW
             // ==========================================

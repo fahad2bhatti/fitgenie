@@ -13,6 +13,35 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 /// never has to know the SDK's exception types.
 enum PurchaseOutcome { success, pending, cancelled, failed }
 
+/// Why an offerings request did not produce a usable plan list. The paywall
+/// must not show "check your internet" for a store-side configuration gap.
+enum OfferingsError {
+  none,
+
+  /// RevenueCat is not configured (missing API key) or the user is not signed
+  /// in yet, so no request was made.
+  notConfigured,
+
+  /// The request reached the store/Billing but failed (offline, timeout, store
+  /// outage).
+  network,
+
+  /// The request worked but the current offering has no packages (plan not
+  /// configured in the RevenueCat dashboard / Play Console).
+  empty,
+}
+
+/// Offerings plus a reason when they are missing.
+class OfferingsResult {
+  final Offerings? offerings;
+  final OfferingsError error;
+
+  const OfferingsResult(this.offerings, this.error);
+
+  List<Package> get packages =>
+      offerings?.current?.availablePackages ?? const <Package>[];
+}
+
 /// RevenueCat identity, local entitlement state, and server reconciliation.
 /// The RevenueCat public SDK key is supplied at build time; secret keys stay
 /// in the Cloudflare Worker environment.
@@ -35,6 +64,8 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
   bool _pending = false;
   bool _identitySynced = false;
   String? _uid;
+  CustomerInfo? _customerInfo;
+  Offerings? _offerings;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _subscription;
 
   bool get isPro => _isPro;
@@ -42,6 +73,50 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
   bool get isBusy => _busy;
   bool get isPending => _pending;
   bool get canPurchase => _configured && _uid != null && _identitySynced;
+
+  /// Active Pro entitlement, if the SDK has reported one.
+  EntitlementInfo? get entitlement =>
+      _customerInfo?.entitlements.active[_entitlementId];
+
+  /// Store product id of the active plan (e.g. `fitgenie_pro_yearly`).
+  String? get activeProductId => entitlement?.productIdentifier;
+
+  /// Last offerings fetched by the paywall/profile, so price chips do not
+  /// trigger a second store round-trip.
+  Offerings? get cachedOfferings => _offerings;
+
+  String? get monthlyPrice => _priceOf(PackageType.monthly);
+  String? get yearlyPrice => _priceOf(PackageType.annual);
+
+  String? _priceOf(PackageType type) {
+    final packages =
+        _offerings?.current?.availablePackages ?? const <Package>[];
+    for (final p in packages) {
+      if (p.packageType == type) return p.storeProduct.priceString;
+    }
+    return null;
+  }
+
+  /// True when the active store product looks like the yearly plan.
+  bool get isYearlyPlan {
+    final id = (activeProductId ?? '').toLowerCase();
+    return id.contains('year') || id.contains('annual');
+  }
+
+  /// True only when the store says the subscription will renew.
+  bool get willRenew => entitlement?.willRenew ?? false;
+
+  /// End of the paid period (renewal date when auto-renewing).
+  DateTime? get proExpiresAt {
+    final raw = entitlement?.expirationDate;
+    if (raw == null) return null;
+    return DateTime.tryParse(raw)?.toLocal();
+  }
+
+  /// True when any active package carries an introductory / free-trial offer.
+  /// Read from the SDK so a trial is never promised when the store has none.
+  static IntroductoryPrice? trialOfferOf(Package package) =>
+      package.storeProduct.introductoryPrice;
 
   Future<void> initialize() async {
     if (_configured) return;
@@ -79,6 +154,7 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
       _identitySynced = false;
       _isPro = false;
       _pending = false;
+      _customerInfo = null;
       notifyListeners();
     }
 
@@ -125,13 +201,24 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
     if (_identitySynced) await refresh();
   }
 
-  Future<Offerings?> getOfferings() async {
-    if (!_configured || _uid == null) return null;
+  Future<Offerings?> getOfferings() async => (await fetchOfferings()).offerings;
+
+  /// Like [getOfferings] but tells the UI *why* there is nothing to show.
+  Future<OfferingsResult> fetchOfferings() async {
+    if (!_configured || _uid == null) {
+      return const OfferingsResult(null, OfferingsError.notConfigured);
+    }
     try {
-      return await Purchases.getOfferings();
+      final offerings = await Purchases.getOfferings();
+      _offerings = offerings;
+      if (offerings.current == null ||
+          offerings.current!.availablePackages.isEmpty) {
+        return OfferingsResult(offerings, OfferingsError.empty);
+      }
+      return OfferingsResult(offerings, OfferingsError.none);
     } catch (error) {
       debugPrint('RevenueCat offerings failed: $error');
-      return null;
+      return const OfferingsResult(null, OfferingsError.network);
     }
   }
 
@@ -202,9 +289,14 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _applyCustomerInfo(CustomerInfo info) {
+    _customerInfo = info;
     final active = info.entitlements.active.containsKey(_entitlementId);
     if (active) _pending = false;
-    _setIsPro(active);
+    final changed = _isPro != active;
+    _isPro = active;
+    // Plan name / renewal date live in the customer info, so the Profile card
+    // needs a rebuild even when `isPro` itself did not change.
+    if (!changed) notifyListeners();
   }
 
   void _setIsPro(bool value) {

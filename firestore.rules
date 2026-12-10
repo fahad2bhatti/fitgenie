@@ -23,6 +23,36 @@ service cloud.firestore {
       match /{document=**} {
         allow read, write: if isOwner(userId);
       }
+
+      // ---- Pro features: owner-only, explicit for reviewability ----
+      // Badge unlocks (written by the client once, read by the app)
+      match /badges/{badgeId} {
+        allow read, write: if isOwner(userId);
+      }
+      // Cached AI coach plan per day (no re-billing on re-open)
+      match /coachPlans/{dayKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Full-day meal plan per day
+      match /mealPlans/{dayKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Weekly report + cached Sunday suggestion
+      match /reports/{weekKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Weekly streak freeze (Pro)
+      match /streakFreezes/{weekKey} {
+        allow read, write: if isOwner(userId);
+      }
+      // Lifetime counters for badges (scans, PRs, heavy lifts)
+      match /stats/{docId} {
+        allow read, write: if isOwner(userId);
+      }
+      // Client-side quota mirrors (Worker remains the source of truth)
+      match /usage/{docId} {
+        allow read, write: if isOwner(userId);
+      }
     }
 
     // Default deny for everything else
