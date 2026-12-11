@@ -14,8 +14,12 @@ service cloud.firestore {
       // Client na create par subscription daal sakta hai, na update se badal sakta hai.
       allow create: if isOwner(userId) &&
         !request.resource.data.keys().hasAny(['subscription']);
+      // username-locked: username/usernameLower ek baar set hone ke baad badal nahi sakte.
       allow update: if isOwner(userId) &&
-        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']);
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['subscription']) &&
+        (!('usernameLower' in resource.data) ||
+          (request.resource.data.get('usernameLower', null) == resource.data.usernameLower &&
+           request.resource.data.get('username', null) == resource.data.get('username', null)));
 
       // ---- Profile subcollections the app reads/writes ----
       // (No `{document=**}` wildcard: every path below is deliberate.)
@@ -98,6 +102,19 @@ service cloud.firestore {
         allow read: if isOwner(userId);
         allow write: if false;
       }
+    }
+
+    // Unique usernames. Doc id = lowercase username, so it can exist only once.
+    // Created (and released) only by the owning user; never updated or listed.
+    match /usernames/{name} {
+      allow get: if request.auth != null;
+      allow list: if false;
+      allow create: if request.auth != null
+        && request.resource.data.uid == request.auth.uid
+        && name.matches('^[a-z0-9_]{3,20}$');
+      allow update: if false;
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid;
     }
 
     // Server-only quota counters and request-id dedupe (Cloudflare Worker).

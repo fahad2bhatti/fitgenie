@@ -31,6 +31,7 @@ import 'core/hive_boxes.dart';
 import 'core/language_provider.dart';
 import 'core/app_navigator.dart';
 import 'screens/language_selection_screen.dart';
+import 'screens/username_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -106,6 +107,7 @@ Future<void> main() async {
     debugPrint('Notification error: $e');
   }
 
+  UsernameStrings.isEnglish = () => LanguageProvider().isEnglish;
   runApp(const FitGenieApp());
 }
 
@@ -420,9 +422,11 @@ class _AuthGateState extends State<AuthGate> {
                     );
                   }
 
-                  return ShellScreen(
-                    userId: user.uid,
-                    userName: info.name,
+                  return UsernameGate(
+                    child: ShellScreen(
+                      userId: user.uid,
+                      userName: info.name,
+                    ),
                   );
                 },
               );

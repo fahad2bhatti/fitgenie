@@ -5,6 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:flutter/foundation.dart';
 import '../core/app_strings.dart';
+import 'username_service.dart';
 
 // ═══════════════════════════════════════════
 // 📦 AUTH RESULT CLASS
@@ -619,6 +620,10 @@ class AuthService {
       ]) {
         await _deleteCollection(userRef.collection(name));
       }
+      // Free the username while users/{uid} (which holds it) still exists.
+      try {
+        await UsernameService.release(user.uid);
+      } catch (_) {}
       await userRef.delete();
       await user.delete();
       return AuthResult(
