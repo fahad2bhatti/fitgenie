@@ -8,6 +8,7 @@ import '../core/app_strings.dart';
 import '../core/language_provider.dart';
 import '../widgets/app_snackbar.dart';
 import 'shell_screen.dart';
+import 'username_screen.dart';
 
 class OnboardingScreen extends StatefulWidget {
   final String userId;
@@ -183,9 +184,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       if (!mounted) return;
       Navigator.of(context).pushReplacement(
         MaterialPageRoute(
-          builder: (_) => ShellScreen(
-            userId: widget.userId,
-            userName: widget.userName,
+          builder: (_) => UsernameGate(
+            child: ShellScreen(
+              userId: widget.userId,
+              userName: widget.userName,
+            ),
           ),
         ),
       );
