@@ -399,6 +399,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           const SizedBox(height: 6),
           _buildProfileHeader(),
           const SizedBox(height: 12),
+          const _UsernameTile(),
           _buildProCard(),
           const SizedBox(height: 12),
           _buildGoalsCard(),
@@ -740,7 +741,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
       return '$planName · ${AppStrings.get('profile_pro_sub_active')}';
     }
     final date = DateFormat('d MMM yyyy').format(expires);
-    return '$planName · ${AppStrings.get(pro.willRenew ? 'profile_pro_renew' : 'profile_pro_expires', params: {'date': date})}';
+    return '$planName · ${AppStrings.get(pro.willRenew ? 'profile_pro_renew' : 'profile_pro_expires', params: {
+          'date': date
+        })}';
   }
 
   Widget _priceChip(String label) {
@@ -1936,6 +1939,75 @@ class _EditGoalsSheetState extends State<_EditGoalsSheet> {
           ),
         ],
       ),
+    );
+  }
+}
+
+// ---- username tile (read-only, username-locked) ----
+class _UsernameTile extends StatefulWidget {
+  const _UsernameTile();
+
+  @override
+  State<_UsernameTile> createState() => _UsernameTileState();
+}
+
+class _UsernameTileState extends State<_UsernameTile> {
+  late final Future<String?> _future = _load();
+
+  Future<String?> _load() async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null) return null;
+      final snap =
+          await FirebaseFirestore.instance.collection('users').doc(uid).get();
+      final name = snap.data()?['username'];
+      return name is String && name.isNotEmpty ? name : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<String?>(
+      future: _future,
+      builder: (context, snap) {
+        final name = snap.data;
+        if (name == null) return const SizedBox.shrink();
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: GestureDetector(
+            onTap: () {
+              ScaffoldMessenger.of(context)
+                ..hideCurrentSnackBar()
+                ..showSnackBar(
+                  const SnackBar(
+                    content: Text("Username can't be changed"),
+                  ),
+                );
+            },
+            child: FGCard(
+              child: Row(
+                children: [
+                  const Icon(Icons.alternate_email,
+                      size: 18, color: FitGenieTheme.muted),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      name,
+                      style: Theme.of(context).textTheme.titleMedium,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  const Icon(Icons.lock_outline,
+                      size: 16, color: FitGenieTheme.muted),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }

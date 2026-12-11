@@ -102,7 +102,7 @@ class _ShellScreenState extends State<ShellScreen> {
     return SafeArea(
       top: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         decoration: BoxDecoration(
           color: FitGenieTheme.card,
@@ -170,9 +170,7 @@ class _ShellScreenState extends State<ShellScreen> {
                 style: TextStyle(
                   fontSize: selected ? 12 : 11,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                  color: selected
-                      ? FitGenieTheme.primary
-                      : FitGenieTheme.muted,
+                  color: selected ? FitGenieTheme.primary : FitGenieTheme.muted,
                 ),
               ),
             ),
@@ -603,14 +601,14 @@ class _AICoachScreenState extends State<_AICoachScreen>
               AppStrings.get('chat_msg_workout')),
           _buildQuickChip(
               AppStrings.get('chat_diet'), AppStrings.get('chat_msg_diet')),
-          _buildQuickChip(
-              AppStrings.get('chat_motivate'), AppStrings.get('chat_msg_motivate')),
-          _buildQuickChip(
-              AppStrings.get('chat_weight_loss'), AppStrings.get('chat_msg_weight_loss')),
-          _buildQuickChip(
-              AppStrings.get('chat_muscle_gain'), AppStrings.get('chat_msg_muscle_gain')),
-          _buildQuickChip(
-              AppStrings.get('chat_hydration'), AppStrings.get('chat_msg_hydration')),
+          _buildQuickChip(AppStrings.get('chat_motivate'),
+              AppStrings.get('chat_msg_motivate')),
+          _buildQuickChip(AppStrings.get('chat_weight_loss'),
+              AppStrings.get('chat_msg_weight_loss')),
+          _buildQuickChip(AppStrings.get('chat_muscle_gain'),
+              AppStrings.get('chat_msg_muscle_gain')),
+          _buildQuickChip(AppStrings.get('chat_hydration'),
+              AppStrings.get('chat_msg_hydration')),
           _buildQuickChip(
               AppStrings.get('chat_recovery'), 'Recovery tips batao'),
         ],
@@ -977,7 +975,6 @@ class _AICoachScreenState extends State<_AICoachScreen>
       ),
     );
   }
-
 }
 
 // ============ CHAT MESSAGE MODEL ============
