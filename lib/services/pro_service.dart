@@ -191,7 +191,11 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
         final subscription = snapshot.data()?['subscription'];
         if (subscription is Map<String, dynamic> &&
             subscription['isPro'] == true) {
-          _setIsPro(true);
+          // pro-expiry-fix: purana flag ignore karo agar expiry guzar chuki ho.
+          final exp = subscription['expiresAtMs'];
+          final expired = exp is num &&
+              exp.toInt() <= DateTime.now().millisecondsSinceEpoch;
+          if (!expired) _setIsPro(true);
         }
       }, onError: (Object error) {
         debugPrint('Subscription status listener failed: $error');
@@ -292,11 +296,11 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
     _customerInfo = info;
     final active = info.entitlements.active.containsKey(_entitlementId);
     if (active) _pending = false;
-    final changed = _isPro != active;
     _isPro = active;
-    // Plan name / renewal date live in the customer info, so the Profile card
-    // needs a rebuild even when `isPro` itself did not change.
-    if (!changed) notifyListeners();
+    // pro-expiry-fix: hamesha notify karo, isPro flip hone par bhi (expiry),
+    // taake ads/paywall/profile foran rebuild hon. Plan name / renewal date
+    // bhi customer info se aati hain.
+    notifyListeners();
   }
 
   void _setIsPro(bool value) {
