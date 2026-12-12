@@ -21,6 +21,7 @@ import '../domain/meal_plan_builder.dart';
 import '../domain/quota_rules.dart';
 import 'ai_service.dart';
 import 'pro_service.dart';
+import 'meal_taste.dart';
 
 class MealPlanMeal {
   final String name;
@@ -204,8 +205,7 @@ class MealPlanService {
       final snap = await _usageRef(uid).get();
       final data = snap.data() ?? const <String, dynamic>{};
       final sameDay = isTodayKey(data['date']?.toString(), DateTime.now());
-      final used =
-          sameDay ? (data['used'] as num?)?.toInt() ?? 0 : 0;
+      final used = sameDay ? (data['used'] as num?)?.toInt() ?? 0 : 0;
       final serverLimit = (data['limit'] as num?)?.toInt() ?? limit;
       return MealPlanQuota(used: used, limit: serverLimit);
     } catch (_) {
@@ -331,6 +331,7 @@ class MealPlanService {
       caloriesGoal: calories,
       proteinGoal: protein,
       pool: DesiMealsData.all,
+      preferredIds: MealTaste.ids(),
     );
     return MealPlan(
       meals: picked
@@ -364,6 +365,7 @@ TARGETS
 • Fats: ${goals['fats']} g
 • Diet preference: ${goals['diet']}
 • Goal: ${goals['goal']}
+${MealTaste.promptLine()}
 
 RULES
 • Breakfast, lunch, dinner and snacks. Use real desi dishes (roti, dal, chawal, karahi, biryani, chaat, dahi, lassi...).

@@ -282,8 +282,9 @@ class _SavedMealsScreenState extends State<SavedMealsScreen> {
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
                             child: Text(
-                              AppStrings.get('saved_meals_more_items',
-                                  params: {'count': '${meal.items.length - 4}'}),
+                              AppStrings.get('saved_meals_more_items', params: {
+                                'count': '${meal.items.length - 4}'
+                              }),
                               style: TextStyle(
                                 color: FitGenieTheme.muted,
                                 fontSize: 11,

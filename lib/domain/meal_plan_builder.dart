@@ -19,6 +19,7 @@ List<DesiMeal> buildSampleMeals({
   required int caloriesGoal,
   required int proteinGoal,
   required List<DesiMeal> pool,
+  Set<String> preferredIds = const {},
 }) {
   final result = <DesiMeal>[];
   final slotTargets = <String, int>{
@@ -29,8 +30,10 @@ List<DesiMeal> buildSampleMeals({
   final proteinShare = proteinGoal / 4;
 
   for (final slot in kMealCalorieSplit.keys) {
-    final options = pool.where((m) => m.mealType == slot).toList();
+    var options = pool.where((m) => m.mealType == slot).toList();
     if (options.isEmpty) continue;
+    final liked = options.where((m) => preferredIds.contains(m.id)).toList();
+    if (liked.isNotEmpty) options = liked;
     final target = slotTargets[slot]!;
 
     DesiMeal best = options.first;

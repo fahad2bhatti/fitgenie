@@ -364,7 +364,8 @@ class AppStrings {
         'You have used all {count} Pro scans for today. Your scans reset tomorrow.',
     'pro_ok': 'OK',
     'profile_pro_title': 'FitGenie Pro',
-    'profile_pro_sub_free': 'Upgrade for more scans, premium programs and no ads',
+    'profile_pro_sub_free':
+        'Upgrade for more scans, premium programs and no ads',
     'profile_pro_sub_active': 'Active — thanks for supporting FitGenie',
     'profile_customize_reminders': 'Customize your reminders',
     'profile_app_info': 'App info & version',
@@ -1073,7 +1074,8 @@ class AppStrings {
     'pro_h4': 'Your progress report every Sunday',
     'pro_h5': 'Muscle-wise volume and strength trends',
     'pro_h6': 'Full achievements and a weekly streak freeze',
-    'pro_more_features': 'And more: 15 daily meal scans, unlimited AI coach, no ads.',
+    'pro_more_features':
+        'And more: 15 daily meal scans, unlimited AI coach, no ads.',
     'pro_unavailable_offerings':
         'Pro is not available right now. Please try again later.',
     'pro_network_error':
@@ -1192,8 +1194,7 @@ class AppStrings {
     'coach_deload_body':
         '{exercise} has dropped for {sessions} sessions. Ease off about 10% this week.',
     'coach_last_session': 'Last: {weight} kg × {reps}',
-    'coach_no_ai':
-        'AI is offline — showing your plan without new suggestions.',
+    'coach_no_ai': 'AI is offline — showing your plan without new suggestions.',
     'coach_start': 'Start this workout',
     'coach_rest_day': 'Rest day — recovery is part of the plan.',
     'coach_free_week_note': 'Free: 1 coach suggestion per week',
@@ -1285,8 +1286,7 @@ class AppStrings {
     'stats_sets': 'sets',
     'stats_best': 'Best {value} kg',
     'push_report_title': 'Your weekly report is ready',
-    'push_report_body':
-        "See your workouts, volume and next week's focus.",
+    'push_report_body': "See your workouts, volume and next week's focus.",
     'push_report_channel': 'Weekly report',
     'push_report_channel_desc': 'Every Sunday evening',
   };
@@ -2372,7 +2372,8 @@ class AppStrings {
     // ==========================================
     // PRO PAYWALL v2
     // ==========================================
-    'pro_h1': 'AI coach tumhari last 14 din ki training se aaj ka workout banata hai',
+    'pro_h1':
+        'AI coach tumhari last 14 din ki training se aaj ka workout banata hai',
     'pro_h2': 'Poore din ka desi meal plan, macros ke sath',
     'pro_h3': 'Har exercise ke liye agla weight aur reps suggest',
     'pro_h4': 'Har Sunday tumhari progress report',
@@ -2415,8 +2416,7 @@ class AppStrings {
     // ACHIEVEMENTS / BADGES
     // ==========================================
     'badges_title': 'Achievements',
-    'badges_sub':
-        'Training, logging aur consistency se badges unlock karein.',
+    'badges_sub': 'Training, logging aur consistency se badges unlock karein.',
     'badges_progress': '{current}/{target}',
     'badges_unlocked': 'Unlocked',
     'badges_pro_only': 'Pro',
@@ -2429,7 +2429,8 @@ class AppStrings {
     'badges_streak_freeze_sub': 'Is hafte ek chhuta din bachayein.',
     'badges_streak_freeze_used': 'Is hafte use ho gaya',
     'badges_streak_freeze_ready': 'Ab available',
-    'badges_streak_freeze_saved': 'Is hafte ke liye streak freeze save ho gaya.',
+    'badges_streak_freeze_saved':
+        'Is hafte ke liye streak freeze save ho gaya.',
     'badges_streak_freeze_pro': 'Streak freeze Pro feature hai.',
     'workout_new_pr': 'Naya PR!',
     'workout_heavy_lift': 'Heavy lift — tumhare best ka 85%',
@@ -2500,7 +2501,8 @@ class AppStrings {
     'coach_deload_body':
         '{exercise} {sessions} sessions se gir raha hai. Is hafte ~10% weight kam karein.',
     'coach_last_session': 'Pichla: {weight} kg × {reps}',
-    'coach_no_ai': 'AI offline hai — plan suggestions ke baghair dikha rahe hain.',
+    'coach_no_ai':
+        'AI offline hai — plan suggestions ke baghair dikha rahe hain.',
     'coach_start': 'Yeh workout shuru karein',
     'coach_rest_day': 'Rest day — recovery bhi plan ka hissa hai.',
     'coach_free_week_note': 'Free: hafte mein 1 coach suggestion',
@@ -2593,8 +2595,7 @@ class AppStrings {
     'stats_sets': 'sets',
     'stats_best': 'Best {value} kg',
     'push_report_title': 'Tumhari weekly report tayyar hai',
-    'push_report_body':
-        'Workouts, volume aur agle hafte ka focus dekhein.',
+    'push_report_body': 'Workouts, volume aur agle hafte ka focus dekhein.',
     'push_report_channel': 'Weekly report',
     'push_report_channel_desc': 'Har Sunday shaam',
   };

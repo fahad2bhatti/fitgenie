@@ -21,12 +21,12 @@ class ChatQuotaService {
 
   String get _uid => FirebaseAuth.instance.currentUser!.uid;
 
-  DocumentReference<Map<String, dynamic>> get _usageDoc => FirebaseFirestore
-      .instance
-      .collection('users')
-      .doc(_uid)
-      .collection('usage')
-      .doc('chat');
+  DocumentReference<Map<String, dynamic>> get _usageDoc =>
+      FirebaseFirestore.instance
+          .collection('users')
+          .doc(_uid)
+          .collection('usage')
+          .doc('chat');
 
   DocumentReference<Map<String, dynamic>> get _userDoc =>
       FirebaseFirestore.instance.collection('users').doc(_uid);

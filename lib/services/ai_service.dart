@@ -130,7 +130,8 @@ class AIService {
         // nahi ho sakta) to sync karwa kar ek dafa dobara try karo.
         final entitlement = res.statusCode == 402 || res.statusCode == 403;
         if (entitlement) await ProService.instance.refresh();
-        if (!retryable && !entitlement) return const AIResponse.failed(AIError.offline);
+        if (!retryable && !entitlement)
+          return const AIResponse.failed(AIError.offline);
       } catch (e) {
         debugPrint('⚠️ Proxy error: $e');
       }

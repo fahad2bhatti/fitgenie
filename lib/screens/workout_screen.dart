@@ -210,7 +210,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      todayInfo['type'] ?? AppStrings.get('workout_fallback_type'),
+                      todayInfo['type'] ??
+                          AppStrings.get('workout_fallback_type'),
                       style: t.displayMedium
                           ?.copyWith(color: FitGenieTheme.onPrimary),
                       maxLines: 1,
@@ -539,8 +540,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                         padding: const EdgeInsets.symmetric(
                             horizontal: 5, vertical: 1),
                         decoration: BoxDecoration(
-                          color:
-                              FitGenieTheme.primary.withValues(alpha: 0.16),
+                          color: FitGenieTheme.primary.withValues(alpha: 0.16),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
@@ -558,8 +558,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                 const SizedBox(height: 2),
                 Text(
                   AppStrings.get('coach_sub'),
-                  style: const TextStyle(
-                      color: FitGenieTheme.muted, fontSize: 12),
+                  style:
+                      const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -1075,6 +1075,7 @@ class _ActiveWorkoutScreenState extends State<ActiveWorkoutScreen> {
   late final List<_WorkoutItem> _items;
   final List<Map<String, dynamic>> _loggedSets = [];
   final Map<String, double> _lastWeights = {};
+
   /// Prior sets per exercise (PR / heavy-lift detection baseline).
   final Map<String, List<SetLog>> _exerciseHistory = {};
   String? _momentBadge;
@@ -2333,6 +2334,7 @@ class _WorkoutItem {
   final int restSeconds;
   final String? notes;
   double weight;
+
   /// "Next: 82.5 kg × 9" (Pro) or "Last: 80 kg × 8" (free).
   String? coachHint;
   int doneSets = 0;
