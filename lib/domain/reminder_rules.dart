@@ -28,6 +28,12 @@ List<ReminderAction> reminderActionsFor({
 }) {
   if (previousPro == null || previousPro == currentPro) return const [];
   return currentPro
-      ? const [ReminderAction.rescheduleMeals, ReminderAction.scheduleWeeklyReport]
-      : const [ReminderAction.rescheduleMeals, ReminderAction.cancelWeeklyReport];
+      ? const [
+          ReminderAction.rescheduleMeals,
+          ReminderAction.scheduleWeeklyReport
+        ]
+      : const [
+          ReminderAction.rescheduleMeals,
+          ReminderAction.cancelWeeklyReport
+        ];
 }

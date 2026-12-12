@@ -11,6 +11,8 @@ import 'food_search_screen.dart';
 import 'saved_meals_screen.dart';
 import 'meal_scanner_screen.dart';
 import 'meal_plan_screen.dart';
+import 'paywall_screen.dart';
+import '../widgets/pro_feature_header.dart';
 import '../data/desi_meals_data.dart';
 import '../domain/nutrition_gaps.dart';
 import '../services/pro_service.dart';
@@ -52,6 +54,7 @@ class _CaloriesScreenState extends State<CaloriesScreen> {
   // Data
   List<MealEntry> _entries = [];
   List<Map<String, dynamic>> _recentFoods = [];
+  bool _recentOpen = false;
 
   String get _uid => widget.userId;
 
@@ -956,49 +959,73 @@ class _CaloriesScreenState extends State<CaloriesScreen> {
 
   /// Entry point for the full-day desi meal plan.
   Widget _buildMealPlanEntryCard() {
-    final isPro = ProService.instance.isPro;
-    return FGCard(
-      onTap: () async {
-        await Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (_) => MealPlanScreen(userId: widget.userId),
-          ),
-        );
-        if (mounted) await _load();
-      },
-      padding: const EdgeInsets.all(14),
-      child: Row(
-        children: [
-          const Icon(Icons.restaurant_menu_rounded,
-              color: FitGenieTheme.primary, size: 20),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              AppStrings.get('meal_plan_title'),
-              style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-            ),
-          ),
-          if (!isPro)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-              decoration: BoxDecoration(
-                color: FitGenieTheme.primary.withValues(alpha: 0.14),
-                borderRadius: BorderRadius.circular(999),
+    // recent-foods-entry-card-v1
+    return ListenableBuilder(
+      listenable: ProService.instance,
+      builder: (context, _) {
+        final isPro = ProService.instance.isPro;
+        final t = Theme.of(context).textTheme;
+        final card = FGCard(
+          border: isPro
+              ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+              : null,
+          padding: const EdgeInsets.all(FitGenieTheme.spaceMD),
+          onTap: () async {
+            await Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => isPro
+                    ? MealPlanScreen(userId: widget.userId)
+                    : const PaywallScreen(),
               ),
-              child: Text(
-                AppStrings.get('pro_badge'),
-                style: const TextStyle(
-                  color: FitGenieTheme.primary,
-                  fontSize: 9,
-                  fontWeight: FontWeight.w800,
+            );
+            if (mounted) await _load();
+          },
+          child: Row(
+            children: [
+              Icon(
+                isPro
+                    ? Icons.restaurant_menu_rounded
+                    : Icons.lock_outline_rounded,
+                color: isPro ? FitGenieTheme.primary : FitGenieTheme.muted,
+                size: 24,
+              ),
+              const SizedBox(width: FitGenieTheme.spaceMD),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            AppStrings.get('meal_plan_title'),
+                            style: t.headlineSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        const SizedBox(width: FitGenieTheme.spaceSM),
+                        const ProTag(),
+                      ],
+                    ),
+                    const SizedBox(height: FitGenieTheme.spaceXS),
+                    Text(
+                      AppStrings.get(isPro ? 'meal_plan_sub' : 'pro_h2'),
+                      style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
-            ),
-          const Icon(Icons.chevron_right_rounded,
-              size: 20, color: FitGenieTheme.muted),
-        ],
-      ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 22, color: FitGenieTheme.muted),
+            ],
+          ),
+        );
+        return isPro ? ProReveal(child: card) : card;
+      },
     );
   }
 
@@ -1420,72 +1447,150 @@ class _CaloriesScreenState extends State<CaloriesScreen> {
 
   Widget _buildRecentFoods() {
     if (_recentFoods.isEmpty) return const SizedBox.shrink();
+    final t = Theme.of(context).textTheme;
+    const order = ['breakfast', 'lunch', 'dinner', 'snacks'];
+    const tabular = [FontFeature.tabularFigures()];
 
-    return FGCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            AppStrings.get('calories_recent').toUpperCase(),
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: _recentFoods.map((food) {
-              return GestureDetector(
-                onTap: () {
-                  _openAddFoodSheet(
-                    initialEntry: MealEntry(
-                      name: (food['name'] ?? '').toString(),
-                      quantity: (food['quantity'] ?? '1 serving').toString(),
-                      mealType: 'breakfast',
-                      calories: (food['calories'] is num)
-                          ? (food['calories'] as num).toInt()
-                          : 0,
-                      protein: (food['protein'] is num)
-                          ? (food['protein'] as num).toInt()
-                          : 0,
-                      carbs: (food['carbs'] is num)
-                          ? (food['carbs'] as num).toInt()
-                          : 0,
-                      fats: (food['fats'] is num)
-                          ? (food['fats'] as num).toInt()
-                          : 0,
-                      source: 'recent',
-                    ),
-                  );
-                },
-                child: Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    final groups = <String, List<Map<String, dynamic>>>{};
+    for (final food in _recentFoods) {
+      final raw = (food['mealType'] ?? '').toString();
+      groups
+          .putIfAbsent(order.contains(raw) ? raw : 'other', () => [])
+          .add(food);
+    }
+    final keys = [
+      ...order.where(groups.containsKey),
+      if (groups.containsKey('other')) 'other',
+    ];
+    final showHeaders = !(keys.length == 1 && keys.first == 'other');
+    int n(dynamic v) => v is num ? v.toInt() : 0;
+
+    Widget row(Map<String, dynamic> food, String mealKey) {
+      final name =
+          (food['name'] ?? AppStrings.get('calories_food_fallback')).toString();
+      return InkWell(
+        borderRadius: BorderRadius.circular(FitGenieTheme.radiusSM),
+        onTap: () {
+          _openAddFoodSheet(
+            initialEntry: MealEntry(
+              name: (food['name'] ?? '').toString(),
+              quantity: (food['quantity'] ?? '1 serving').toString(),
+              mealType: order.contains(mealKey) ? mealKey : 'breakfast',
+              calories: n(food['calories']),
+              protein: n(food['protein']),
+              carbs: n(food['carbs']),
+              fats: n(food['fats']),
+              source: 'recent',
+            ),
+          );
+        },
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 48),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 5,
+                height: 5,
+                child: DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(FitGenieTheme.radiusMD),
-                    border: Border.all(color: FitGenieTheme.border),
-                  ),
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        (food['name'] ??
-                                AppStrings.get('calories_food_fallback'))
-                            .toString(),
-                        style: const TextStyle(
-                            fontWeight: FontWeight.w700, fontSize: 12),
-                      ),
-                      const SizedBox(height: 3),
-                      Text(
-                        '${food['calories'] ?? 0} kcal · ${food['protein'] ?? 0}g P',
-                        style: const TextStyle(
-                            color: FitGenieTheme.muted, fontSize: 10),
-                      ),
-                    ],
+                    color: FitGenieTheme.muted,
+                    shape: BoxShape.circle,
                   ),
                 ),
-              );
-            }).toList(),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  name,
+                  style: t.bodyMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                '${n(food['calories'])} kcal · ${n(food['protein'])}g P',
+                style: t.bodySmall?.copyWith(
+                  color: FitGenieTheme.muted,
+                  fontFeatures: tabular,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final key in keys) ...[
+          if (showHeaders)
+            Padding(
+              padding: const EdgeInsets.only(top: FitGenieTheme.spaceSM),
+              child: Text(
+                key == 'other'
+                    ? AppStrings.get('calories_recent')
+                    : AppStrings.get('meal_$key'),
+                style: t.labelSmall,
+              ),
+            ),
+          for (final food in groups[key]!) row(food, key),
+        ],
+      ],
+    );
+
+    return FGCard(
+      padding:
+          const EdgeInsets.symmetric(horizontal: FitGenieTheme.cardPadding),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () {
+              setState(() {
+                _recentOpen = !_recentOpen;
+              });
+            },
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      AppStrings.get('calories_recent'),
+                      style: t.titleMedium,
+                    ),
+                  ),
+                  Text(
+                    '${_recentFoods.length}',
+                    style: t.bodySmall?.copyWith(
+                      color: FitGenieTheme.muted,
+                      fontFeatures: tabular,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  AnimatedRotation(
+                    turns: _recentOpen ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    child: const Icon(Icons.expand_more_rounded,
+                        color: FitGenieTheme.muted),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 180),
+            curve: Curves.easeOutCubic,
+            alignment: Alignment.topCenter,
+            child: _recentOpen
+                ? Padding(
+                    padding:
+                        const EdgeInsets.only(bottom: FitGenieTheme.spaceSM),
+                    child: body,
+                  )
+                : const SizedBox(width: double.infinity),
           ),
         ],
       ),

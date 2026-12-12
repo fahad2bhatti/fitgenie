@@ -578,8 +578,7 @@ class NotificationService with WidgetsBindingObserver {
   }
 
   Future<void> saveMealReminderSettings(Map<String, dynamic> updates) async {
-    final merged = mealReminderSettings()
-      ..addAll(updates);
+    final merged = mealReminderSettings()..addAll(updates);
     try {
       await HiveBoxes.settingsBox.put(_mealPrefsKey, merged);
     } catch (e) {
@@ -613,7 +612,8 @@ class NotificationService with WidgetsBindingObserver {
 
     final slots = <({int hour, int minute, String body})>[
       (
-        hour: isPro ? _intPref(settings['breakfastHour'], 9) : _freeBreakfastHour,
+        hour:
+            isPro ? _intPref(settings['breakfastHour'], 9) : _freeBreakfastHour,
         minute: isPro
             ? _intPref(settings['breakfastMinute'], 0)
             : _freeBreakfastMinute,
@@ -621,16 +621,14 @@ class NotificationService with WidgetsBindingObserver {
       ),
       (
         hour: isPro ? _intPref(settings['lunchHour'], 13) : _freeLunchHour,
-        minute: isPro
-            ? _intPref(settings['lunchMinute'], 30)
-            : _freeLunchMinute,
+        minute:
+            isPro ? _intPref(settings['lunchMinute'], 30) : _freeLunchMinute,
         body: AppStrings.get('meal_notif_body_lunch'),
       ),
       (
         hour: isPro ? _intPref(settings['dinnerHour'], 20) : _freeDinnerHour,
-        minute: isPro
-            ? _intPref(settings['dinnerMinute'], 0)
-            : _freeDinnerMinute,
+        minute:
+            isPro ? _intPref(settings['dinnerMinute'], 0) : _freeDinnerMinute,
         body: AppStrings.get('meal_notif_body_dinner'),
       ),
     ];
@@ -686,5 +684,4 @@ class NotificationService with WidgetsBindingObserver {
       debugPrint('Weekly report reminder failed: $e');
     }
   }
-
 }

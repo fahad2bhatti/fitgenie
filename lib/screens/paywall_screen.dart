@@ -631,8 +631,7 @@ class _PaywallScreenState extends State<PaywallScreen> {
                     ),
                   if (savingPercent != null && trialLabel != null)
                     const SizedBox(width: 8),
-                  if (trialLabel != null)
-                    _pill(trialLabel, FitGenieTheme.teal),
+                  if (trialLabel != null) _pill(trialLabel, FitGenieTheme.teal),
                 ],
               ),
             ],

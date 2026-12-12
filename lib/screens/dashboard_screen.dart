@@ -15,6 +15,7 @@ import 'challenges_screen.dart';
 import 'meal_scanner_screen.dart';
 import 'exercise_library_screen.dart';
 import '../widgets/medical_disclaimer.dart';
+import '../widgets/genie_daily_sheet.dart';
 
 class DashboardScreen extends StatefulWidget {
   final String userId;
@@ -82,6 +83,12 @@ class _DashboardScreenState extends State<DashboardScreen>
     // Throttled badge check: catches steps/water/protein days completed
     // outside the workout & scanner flows.
     BadgeService.instance.evaluate();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      Future<void>.delayed(const Duration(milliseconds: 800), () {
+        if (!mounted) return;
+        GenieDaily.maybeShow(context, userId: widget.userId);
+      });
+    });
   }
 
   @override
@@ -97,6 +104,10 @@ class _DashboardScreenState extends State<DashboardScreen>
       case AppLifecycleState.resumed:
         debugPrint('🔄 App resumed → refreshing steps...');
         _refreshStepsOnResume();
+        Future<void>.delayed(const Duration(milliseconds: 600), () {
+          if (!mounted) return;
+          GenieDaily.maybeShow(context, userId: widget.userId);
+        });
         break;
       case AppLifecycleState.paused:
         debugPrint('💾 App paused → saving steps...');

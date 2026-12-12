@@ -104,7 +104,8 @@ class ServerQuota {
         limit: (data['limit'] as num?)?.toInt() ?? 0,
         used: (data['used'] as num?)?.toInt() ?? 0,
         period: (data['period'] ?? 'day').toString(),
-        resetAt: rawReset == null ? null : DateTime.tryParse(rawReset)?.toLocal(),
+        resetAt:
+            rawReset == null ? null : DateTime.tryParse(rawReset)?.toLocal(),
         pro: data['pro'] == true,
       );
     } catch (_) {
@@ -114,8 +115,18 @@ class ServerQuota {
 }
 
 const _months = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ];
 
 /// Short, language-neutral label for a reset moment: `11 Dec, 5:00 AM`.

@@ -48,9 +48,7 @@ class AppSnackbar {
         lower.contains('socketexception') ||
         lower.contains('[') ||
         lower.contains('null');
-    return looksTechnical
-        ? AppStrings.get('snackbar_friendly_error')
-        : m;
+    return looksTechnical ? AppStrings.get('snackbar_friendly_error') : m;
   }
 
   static void _show(

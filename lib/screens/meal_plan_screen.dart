@@ -1,4 +1,5 @@
 // lib/screens/meal_plan_screen.dart
+// meal-plan-pro-look-v1
 //
 // Full-day desi meal plan. Pro: 2 AI generations a day + swap any meal.
 // Free: one local sample plan a day. Meal reminders: free fixed times, Pro
@@ -8,6 +9,7 @@ import 'package:flutter/material.dart';
 
 import '../app/fitgenie_theme.dart';
 import '../core/app_strings.dart';
+import '../core/language_provider.dart';
 import '../domain/meal_plan_builder.dart';
 import '../domain/quota_rules.dart';
 import '../services/meal_plan_service.dart';
@@ -16,7 +18,20 @@ import '../services/nutrition_service.dart';
 import '../services/pro_service.dart';
 import '../widgets/app_snackbar.dart';
 import '../widgets/fg_card.dart';
+import '../widgets/pro_feature_header.dart';
 import 'paywall_screen.dart';
+import 'meal_taste_screen.dart';
+
+/// Screen-local strings. Move into AppStrings later.
+class _T {
+  _T._();
+  static bool get _en => LanguageProvider().isEnglish;
+  static String get sample => _en ? 'Sample' : 'Sample';
+}
+
+/// true: free users get the local sample plan (current behaviour).
+/// false: tapping Build opens the paywall for free users.
+const bool _freeGetsSample = false;
 
 class MealPlanScreen extends StatefulWidget {
   final String userId;
@@ -72,6 +87,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
   Future<void> _generate() async {
     if (_busy) return;
+    if (!ProService.instance.isPro && !_freeGetsSample) {
+      await _openPaywall();
+      return;
+    }
     if (!_quota.canGenerate) {
       if (!ProService.instance.isPro) {
         await _openPaywall();
@@ -214,88 +233,107 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
   String _fmt(int hour, int minute) =>
       '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
+  /// Pro content enters once (fade + rise). Free content does not animate.
+  Widget _reveal(bool isPro, int index, Widget child) =>
+      isPro ? ProReveal(delayMs: index * 60, child: child) : child;
+
+  Border? _proBorder(bool isPro) => isPro
+      ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final t = Theme.of(context).textTheme;
-    final isPro = ProService.instance.isPro;
 
-    return Scaffold(
-      backgroundColor: FitGenieTheme.bg,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        title: Text(AppStrings.get('meal_plan_title')),
-      ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : RefreshIndicator(
-              onRefresh: _load,
-              color: FitGenieTheme.primary,
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  FitGenieTheme.screenPadding,
-                  8,
-                  FitGenieTheme.screenPadding,
-                  24,
-                ),
-                children: [
-                  Text(
-                    AppStrings.get('meal_plan_sub'),
-                    style: const TextStyle(
-                        color: FitGenieTheme.muted, fontSize: 13),
-                  ),
-                  const SizedBox(height: 12),
-                  if (_plan == null)
-                    _buildEmptyCard(t, isPro)
-                  else ...[
-                    _buildSummaryCard(t, _plan!, isPro),
-                    const SizedBox(height: 14),
-                    for (final slot in kMealCalorieSplit.keys) ...[
-                      _buildSlot(slot, isPro),
-                      const SizedBox(height: 12),
-                    ],
-                    SizedBox(
-                      width: double.infinity,
-                      child: FilledButton.icon(
-                        onPressed: _busy ? null : _addToToday,
-                        icon: const Icon(Icons.add_rounded, size: 18),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: FitGenieTheme.primary,
-                          foregroundColor: FitGenieTheme.onPrimary,
-                          minimumSize: const Size.fromHeight(50),
-                        ),
-                        label: Text(AppStrings.get('meal_plan_add')),
-                      ),
+    return ListenableBuilder(
+      listenable: ProService.instance,
+      builder: (context, _) {
+        final isPro = ProService.instance.isPro;
+        final slots = kMealCalorieSplit.keys.toList();
+        return Scaffold(
+          backgroundColor: FitGenieTheme.bg,
+          appBar: AppBar(title: Text(AppStrings.get('meal_plan_title'))),
+          body: _loading
+              ? const Center(child: CircularProgressIndicator())
+              : RefreshIndicator(
+                  onRefresh: _load,
+                  color: FitGenieTheme.primary,
+                  child: ListView(
+                    padding: const EdgeInsets.fromLTRB(
+                      FitGenieTheme.screenPadding,
+                      FitGenieTheme.spaceSM,
+                      FitGenieTheme.screenPadding,
+                      FitGenieTheme.spaceLG,
                     ),
-                  ],
-                  const SizedBox(height: 22),
-                  _buildReminderCard(t, isPro),
-                ],
-              ),
-            ),
+                    children: [
+                      Text(
+                        AppStrings.get('meal_plan_sub'),
+                        style: t.bodySmall?.copyWith(
+                          color: FitGenieTheme.muted,
+                        ),
+                      ),
+                      const SizedBox(height: FitGenieTheme.spaceMD),
+                      if (isPro) const MealTasteRow(),
+                      if (_plan == null)
+                        _reveal(isPro, 0, _buildEmptyCard(t, isPro))
+                      else ...[
+                        _reveal(isPro, 0, _buildSummaryCard(t, _plan!, isPro)),
+                        const SizedBox(height: FitGenieTheme.spaceMD),
+                        for (var i = 0; i < slots.length; i++) ...[
+                          _reveal(isPro, i + 1, _buildSlot(slots[i], isPro)),
+                          const SizedBox(height: FitGenieTheme.spaceMD - 4),
+                        ],
+                        SizedBox(
+                          width: double.infinity,
+                          child: FilledButton.icon(
+                            onPressed: _busy ? null : _addToToday,
+                            icon: const Icon(Icons.add_rounded, size: 18),
+                            style: FilledButton.styleFrom(
+                              backgroundColor: FitGenieTheme.primary,
+                              foregroundColor: FitGenieTheme.onPrimary,
+                              minimumSize: const Size.fromHeight(52),
+                            ),
+                            label: Text(AppStrings.get('meal_plan_add')),
+                          ),
+                        ),
+                        if (!isPro) ...[
+                          const SizedBox(height: FitGenieTheme.spaceSM),
+                          ProUpsellRow(
+                            text: AppStrings.get('pro_h2'),
+                            onTap: _openPaywall,
+                          ),
+                        ],
+                      ],
+                      const SizedBox(height: FitGenieTheme.spaceLG),
+                      _buildReminderCard(t, isPro),
+                    ],
+                  ),
+                ),
+        );
+      },
     );
   }
 
   Widget _buildEmptyCard(TextTheme t, bool isPro) {
     return FGCard(
+      border: _proBorder(isPro),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            isPro
-                ? AppStrings.get('meal_plan_build')
-                : AppStrings.get('meal_plan_free_sample'),
-            style: t.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isPro
-                ? AppStrings.get('meal_plan_pro_body')
-                : AppStrings.get('meal_plan_sub'),
-            style: const TextStyle(
-                color: FitGenieTheme.muted, fontSize: 12, height: 1.4),
-          ),
-          const SizedBox(height: 14),
+          if (isPro)
+            ProSectionHeader(
+              title: AppStrings.get('meal_plan_build'),
+              subtitle: AppStrings.get('meal_plan_pro_body'),
+            )
+          else ...[
+            Text(AppStrings.get('meal_plan_free_sample'), style: t.titleLarge),
+            const SizedBox(height: FitGenieTheme.spaceSM),
+            Text(
+              AppStrings.get('meal_plan_sub'),
+              style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+            ),
+          ],
+          const SizedBox(height: FitGenieTheme.spaceMD),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -310,11 +348,18 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: FitGenieTheme.primary,
                 foregroundColor: FitGenieTheme.onPrimary,
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
               label: Text(AppStrings.get('meal_plan_build')),
             ),
           ),
+          if (!isPro) ...[
+            const SizedBox(height: FitGenieTheme.spaceSM),
+            ProUpsellRow(
+              text: AppStrings.get('pro_h2'),
+              onTap: _openPaywall,
+            ),
+          ],
         ],
       ),
     );
@@ -322,7 +367,11 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
   Widget _buildSummaryCard(TextTheme t, MealPlan plan, bool isPro) {
     final left = _quota.left;
+    final isSample = plan.source == 'sample';
+    const tabular = [FontFeature.tabularFigures()];
+
     return FGCard(
+      border: _proBorder(isPro && !isSample),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -330,30 +379,70 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
             children: [
               Expanded(
                 child: Text(
-                  AppStrings.get('meal_plan_total', params: {
-                    'calories': '${plan.calories}',
-                    'protein': '${plan.protein}',
-                  }),
+                  AppStrings.get('meal_plan_title'),
                   style: t.titleMedium,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              if (isSample) const _SampleTag() else const ProTag(),
+            ],
+          ),
+          const SizedBox(height: FitGenieTheme.spaceMD),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text(
+                '${plan.calories}',
+                style: t.displaySmall?.copyWith(
+                  color: FitGenieTheme.hot,
+                  fontFeatures: tabular,
+                ),
+              ),
+              const SizedBox(width: FitGenieTheme.spaceSM),
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Text(
+                  AppStrings.get('scanner_kcal'),
+                  style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+                ),
+              ),
+              const Spacer(),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    '${plan.protein}g',
+                    style: t.headlineSmall?.copyWith(fontFeatures: tabular),
+                  ),
+                  Text(
+                    AppStrings.get('scanner_protein'),
+                    style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: FitGenieTheme.spaceSM),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  isSample
+                      ? AppStrings.get('meal_plan_free_sample')
+                      : (isPro
+                          ? '$left/${_quota.limit} · ${AppStrings.get('meal_plan_rebuild')}'
+                          : AppStrings.get('meal_plan_free_sample')),
+                  style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
                 ),
               ),
               if (isPro)
                 TextButton.icon(
                   onPressed: _busy ? null : _generate,
                   icon: const Icon(Icons.refresh_rounded, size: 16),
-                  label: Text(AppStrings.get('meal_plan_rebuild'),
-                      style: const TextStyle(fontSize: 12)),
+                  label: Text(AppStrings.get('meal_plan_rebuild')),
                 ),
             ],
-          ),
-          const SizedBox(height: 4),
-          Text(
-            plan.source == 'sample'
-                ? AppStrings.get('meal_plan_free_sample')
-                : (isPro
-                    ? '$left/${_quota.limit} · ${AppStrings.get('meal_plan_rebuild')}'
-                    : AppStrings.get('meal_plan_free_sample')),
-            style: const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
           ),
         ],
       ),
@@ -364,9 +453,12 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
     final plan = _plan;
     if (plan == null) return const SizedBox.shrink();
     final meals = plan.mealsOf(mealType);
+    final t = Theme.of(context).textTheme;
+    const tabular = [FontFeature.tabularFigures()];
+    final slotKcal = meals.fold<num>(0, (s, m) => s + m.calories).toInt();
 
     return FGCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(FitGenieTheme.spaceMD),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -375,57 +467,62 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
               Expanded(
                 child: Text(
                   AppStrings.get('meal_plan_$mealType'),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: t.titleMedium,
                 ),
               ),
-              if (meals.isNotEmpty)
+              if (meals.isNotEmpty) ...[
+                Text(
+                  '$slotKcal ${AppStrings.get('meal_plan_calories_short')}',
+                  style: t.bodySmall?.copyWith(
+                    color: FitGenieTheme.muted,
+                    fontFeatures: tabular,
+                  ),
+                ),
+                const SizedBox(width: FitGenieTheme.spaceXS),
                 TextButton(
                   onPressed: _busy ? null : () => _swap(mealType),
                   style: TextButton.styleFrom(
-                    minimumSize: const Size(0, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    minimumSize: const Size(0, 48),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: FitGenieTheme.spaceSM,
+                    ),
                   ),
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (!isPro)
-                        const Icon(Icons.lock_outline_rounded,
-                            size: 12, color: FitGenieTheme.muted),
-                      const SizedBox(width: 4),
-                      Text(
-                        AppStrings.get('meal_plan_swap'),
-                        style: const TextStyle(
-                          color: FitGenieTheme.primary,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
+                      if (!isPro) ...[
+                        const ProTag(compact: true),
+                        const SizedBox(width: 6),
+                      ],
+                      Text(AppStrings.get('meal_plan_swap')),
                     ],
                   ),
                 ),
+              ],
             ],
           ),
           if (meals.isEmpty)
             Text(
               AppStrings.get('meal_plan_no_meals'),
-              style: const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
+              style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
             )
           else
             for (final meal in meals) ...[
-              const SizedBox(height: 6),
-              Text(
-                meal.name,
-                style:
-                    const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-              ),
+              const SizedBox(height: FitGenieTheme.spaceSM),
+              Text(meal.name, style: t.titleMedium),
               const SizedBox(height: 2),
               Text(
-                '${meal.quantity} · ${meal.calories} '
-                '${AppStrings.get('meal_plan_calories_short')} · '
-                '${meal.protein}g P · ${meal.carbs}g C · ${meal.fats}g F',
-                style:
-                    const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+                meal.quantity,
+                style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+              ),
+              const SizedBox(height: FitGenieTheme.spaceXS),
+              Text(
+                '${meal.calories} ${AppStrings.get('meal_plan_calories_short')}'
+                '  ·  ${meal.protein}g P  ·  ${meal.carbs}g C  ·  ${meal.fats}g F',
+                style: t.bodySmall?.copyWith(
+                  color: FitGenieTheme.textSecondary,
+                  fontFeatures: tabular,
+                ),
               ),
             ],
         ],
@@ -450,26 +547,26 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
 
     Widget timeRow(String label, String key, String value) => InkWell(
           onTap: () => _pickTime(key),
-          borderRadius: BorderRadius.circular(8),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 8),
+          borderRadius: BorderRadius.circular(FitGenieTheme.radiusSM),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
             child: Row(
               children: [
                 Expanded(
                   child: Text(
                     label,
-                    style: const TextStyle(
-                        color: FitGenieTheme.textSecondary, fontSize: 13),
+                    style: t.bodyMedium?.copyWith(
+                      color: FitGenieTheme.textSecondary,
+                    ),
                   ),
                 ),
                 Text(
                   value,
-                  style: const TextStyle(
-                      color: FitGenieTheme.text,
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600),
+                  style: t.titleMedium?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
                 ),
-                const SizedBox(width: 6),
+                const SizedBox(width: FitGenieTheme.spaceSM),
                 Icon(
                   isPro ? Icons.edit_outlined : Icons.lock_outline_rounded,
                   size: 14,
@@ -501,10 +598,10 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
             isPro
                 ? AppStrings.get('meal_notif_sub_pro')
                 : AppStrings.get('meal_notif_sub_free'),
-            style: const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+            style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
           ),
           if (enabled) ...[
-            const SizedBox(height: 6),
+            const SizedBox(height: FitGenieTheme.spaceSM),
             timeRow(
                 AppStrings.get('meal_plan_breakfast'), 'breakfast', breakfast),
             timeRow(AppStrings.get('meal_plan_lunch'), 'lunch', lunch),
@@ -524,21 +621,38 @@ class _MealPlanScreenState extends State<MealPlanScreen> {
                     _asInt(_reminders['quietEndMinute'], 0)),
               ),
             ] else ...[
-              const SizedBox(height: 8),
-              InkWell(
+              const SizedBox(height: FitGenieTheme.spaceXS),
+              ProUpsellRow(
+                text: AppStrings.get('meal_notif_custom_pro'),
                 onTap: _openPaywall,
-                child: Text(
-                  AppStrings.get('meal_notif_custom_pro'),
-                  style: const TextStyle(
-                    color: FitGenieTheme.primary,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
               ),
             ],
           ],
         ],
+      ),
+    );
+  }
+}
+
+/// Neutral outlined tag for the free local sample plan.
+class _SampleTag extends StatelessWidget {
+  const _SampleTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = Theme.of(context).textTheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(
+        horizontal: FitGenieTheme.spaceSM,
+        vertical: 2,
+      ),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(FitGenieTheme.radiusSM),
+        border: Border.all(color: FitGenieTheme.border),
+      ),
+      child: Text(
+        _T.sample.toUpperCase(),
+        style: t.labelSmall?.copyWith(fontSize: 10),
       ),
     );
   }
