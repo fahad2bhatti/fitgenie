@@ -1,4 +1,5 @@
 // lib/services/workout_coach_service.dart
+// top-lifts-coach-v1
 //
 // Smart Workout Coach (Pro, limited free) + progressive overload.
 //
@@ -24,6 +25,8 @@ import '../domain/lift_math.dart';
 import '../domain/quota_rules.dart';
 import 'ai_service.dart';
 import 'pro_service.dart';
+import 'top_lifts.dart';
+import 'workout_schedule.dart';
 
 /// One exercise of a coach plan.
 class CoachExercise {
@@ -162,7 +165,7 @@ class WorkoutCoachService {
   static final WorkoutCoachService instance = WorkoutCoachService._();
 
   static const int proDaily = 3;
-  static const int freeWeekly = 1;
+  static const int freeWeekly = 0;
 
   final FirebaseFirestore _db = FirebaseFirestore.instance;
   final AIService _ai = AIService();
@@ -242,13 +245,17 @@ class WorkoutCoachService {
   Future<CoachResult> generate({bool regenerate = false}) async {
     final uid = _uid;
     if (uid == null) return const CoachResult(null, error: 'offline');
-    if (regenerate && !_isPro) return const CoachResult(null, error: 'limit');
+    if (!_isPro) return const CoachResult(null, error: 'limit');
 
     final state = await quota();
     if (!state.canGenerate) return const CoachResult(null, error: 'limit');
 
     final context = await _trainingContext(uid);
-    if ((context['history'] as String).isEmpty) {
+    context['schedule'] = WorkoutSchedule.promptLine();
+    // top-lifts-coach-v1: history na ho to user ki chuni hui exercises kaafi hain.
+    final picks = TopLifts.exercises();
+    context['favourites'] = picks.map((e) => '${e.id}=${e.name}').join(', ');
+    if ((context['history'] as String).isEmpty && picks.isEmpty) {
       return const CoachResult(null, error: 'no_history');
     }
 
@@ -455,15 +462,21 @@ You are FitGenie's strength coach. Build ONE safe workout for today.
 
 USER
 • Goal: ${context['goal']}
+${context["schedule"] ?? ""}
 • Level: ${context['level']}
 • Equipment: ${context['equipment']}
 • Recently trained muscles: ${context['muscles'].isEmpty ? 'none logged' : context['muscles']}
 
 LAST 14 DAYS
-${context['history']}
+${(context['history'] as String).isEmpty ? 'No workouts logged yet' : context['history']}
+
+FAVOURITE EXERCISES (the user's own picks)
+${((context['favourites'] as String?) ?? '').isEmpty ? 'none' : context['favourites']}
 
 RULES
 • Use ONLY exercise ids from the catalog below. Never invent ids.
+• If a scheduled session for today is listed under USER, build that session. If it says rest day, set restDay true.
+• If FAVOURITE EXERCISES are listed, include them in the workout and add 1-3 complementary exercises from the catalog.
 • Train muscles that were NOT trained in the last 1-2 days; leave rest days alone.
 • 4-6 exercises, compound first, 5-12 reps, sensible rest.
 • If the history shows heavy fatigue (5+ training days in a row), set restDay true.

@@ -16,6 +16,9 @@ import '../widgets/app_snackbar.dart';
 import '../widgets/fg_card.dart';
 import 'paywall_screen.dart';
 import 'workout_screen.dart';
+import '../widgets/pro_feature_header.dart';
+import '../core/language_provider.dart';
+import 'top_lifts_screen.dart';
 
 class CoachScreen extends StatefulWidget {
   final String userId;
@@ -73,6 +76,15 @@ class _CoachScreenState extends State<CoachScreen> {
 
   Future<void> _build({bool regenerate = false}) async {
     if (_building) return;
+    // coach-paid-v1: AI coach workouts are Pro-only.
+    if (!ProService.instance.isPro) {
+      await Navigator.push(
+        context,
+        MaterialPageRoute(builder: (_) => const PaywallScreen()),
+      );
+      if (mounted) await _load();
+      return;
+    }
     if (!_quota.canGenerate) {
       await _showLimit();
       return;
@@ -92,11 +104,46 @@ class _CoachScreenState extends State<CoachScreen> {
               }),
         _ => AppStrings.get('coach_error'),
       };
+      if (result.error == 'no_history') {
+        await _pickTopLiftsThenBuild(regenerate);
+        return;
+      }
       AppSnackbar.showInfo(context, message);
-      if (result.error == 'no_history') return;
       return;
     }
     await _load();
+  }
+
+  Future<void> _pickTopLiftsThenBuild(bool regenerate) async {
+    final en = LanguageProvider().isEnglish;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: FitGenieTheme.card,
+        title: Text(en ? 'Choose your exercises' : 'Apni exercises chuno'),
+        content: Text(
+          en
+              ? "The coach needs a few logged workouts or your top exercises to build today's plan. Pick them now and the plan will be built around them."
+              : 'Coach ko aaj ka plan banane ke liye kuch workouts ya aap ki top exercises chahiye. Abhi chun lo, plan unhi ke hisaab se banega.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(AppStrings.get('pro_not_now')),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(en ? 'Choose' : 'Chuno'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+    final done = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const TopLiftsScreen()),
+    );
+    if (done == true && mounted) await _build(regenerate: regenerate);
   }
 
   Future<void> _showLimit() async {
@@ -185,30 +232,39 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 
   Widget _buildQuotaCard(bool isPro) {
+    // workout-pro-look-v1
+    final t = Theme.of(context).textTheme;
     return FGCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(
+        horizontal: FitGenieTheme.spaceMD,
+        vertical: FitGenieTheme.spaceSM,
+      ),
       child: Row(
         children: [
           const Icon(Icons.auto_awesome_rounded,
               color: FitGenieTheme.ai, size: 20),
-          const SizedBox(width: 10),
+          const SizedBox(width: FitGenieTheme.spaceMD),
           Expanded(
             child: Text(
               isPro
                   ? '${_quota.left}/${_quota.limit} · ${AppStrings.get('coach_rebuild')}'
                   : AppStrings.get('coach_free_week_note'),
-              style: const TextStyle(
-                  color: FitGenieTheme.textSecondary, fontSize: 12),
+              style: t.bodySmall?.copyWith(
+                color: FitGenieTheme.textSecondary,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
-          if (!isPro)
+          if (isPro)
+            const ProTag()
+          else
             TextButton(
               onPressed: () => Navigator.push(
                 context,
                 MaterialPageRoute(builder: (_) => const PaywallScreen()),
               ),
-              child: Text(AppStrings.get('chat_go_pro'),
-                  style: const TextStyle(fontSize: 12)),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              child: Text(AppStrings.get('chat_go_pro')),
             ),
         ],
       ),
@@ -216,25 +272,39 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 
   Widget _buildEmptyCard(bool isPro) {
-    return FGCard(
+    final t = Theme.of(context).textTheme;
+    final card = FGCard(
+      border: isPro
+          ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            isPro
-                ? AppStrings.get('coach_build')
-                : AppStrings.get('coach_free_used'),
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 6),
-          Text(
-            isPro
-                ? AppStrings.get('coach_sub')
-                : AppStrings.get('coach_pro_body'),
-            style: const TextStyle(
-                color: FitGenieTheme.muted, fontSize: 12, height: 1.4),
-          ),
-          const SizedBox(height: 14),
+          if (isPro)
+            ProSectionHeader(
+              title: AppStrings.get('coach_build'),
+              subtitle: AppStrings.get('coach_sub'),
+            )
+          else ...[
+            Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    AppStrings.get('coach_free_used'),
+                    style: t.titleLarge,
+                  ),
+                ),
+                const SizedBox(width: FitGenieTheme.spaceSM),
+                const ProTag(),
+              ],
+            ),
+            const SizedBox(height: FitGenieTheme.spaceXS),
+            Text(
+              AppStrings.get('coach_pro_body'),
+              style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+            ),
+          ],
+          const SizedBox(height: FitGenieTheme.spaceMD),
           SizedBox(
             width: double.infinity,
             child: FilledButton.icon(
@@ -249,62 +319,93 @@ class _CoachScreenState extends State<CoachScreen> {
               style: FilledButton.styleFrom(
                 backgroundColor: FitGenieTheme.ai,
                 foregroundColor: Colors.white,
-                minimumSize: const Size.fromHeight(48),
+                minimumSize: const Size.fromHeight(52),
               ),
               label: Text(AppStrings.get('coach_build')),
             ),
           ),
+          if (!isPro) ...[
+            const SizedBox(height: FitGenieTheme.spaceSM),
+            ProUpsellRow(
+              text: AppStrings.get('pro_h1'),
+              onTap: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(builder: (_) => const PaywallScreen()),
+                );
+                if (mounted) await _load();
+              },
+            ),
+          ],
         ],
       ),
     );
+    return isPro ? ProReveal(child: card) : card;
   }
 
   List<Widget> _buildPlan(TextTheme t, CoachPlan plan, bool isPro) {
+    // Pro: har card ek baar halka upar uthta hai (stagger). Free: seedha.
+    Widget reveal(int i, Widget child) =>
+        isPro ? ProReveal(delayMs: (i > 8 ? 8 : i) * 60, child: child) : child;
+
     return [
-      FGCard(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(plan.title, style: t.titleLarge),
-                ),
-                if (isPro)
-                  IconButton(
-                    tooltip: AppStrings.get('coach_rebuild'),
-                    onPressed:
-                        _building ? null : () => _build(regenerate: true),
-                    icon: _building
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh_rounded,
-                            color: FitGenieTheme.primary),
+      reveal(
+        0,
+        FGCard(
+          border: isPro
+              ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+              : null,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      plan.title,
+                      style: t.headlineSmall,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ),
+                  if (isPro) ...[
+                    const SizedBox(width: FitGenieTheme.spaceSM),
+                    const ProTag(),
+                  ],
+                  const Spacer(),
+                  if (isPro)
+                    IconButton(
+                      tooltip: AppStrings.get('coach_rebuild'),
+                      onPressed:
+                          _building ? null : () => _build(regenerate: true),
+                      icon: _building
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded,
+                              color: FitGenieTheme.primary),
+                    ),
+                ],
+              ),
+              if (plan.focus.isNotEmpty) ...[
+                const SizedBox(height: 2),
+                Text(
+                  plan.focus,
+                  style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+                ),
               ],
-            ),
-            if (plan.focus.isNotEmpty) ...[
-              const SizedBox(height: 2),
-              Text(
-                plan.focus,
-                style:
-                    const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
-              ),
+              if (plan.message.isNotEmpty) ...[
+                const SizedBox(height: FitGenieTheme.spaceSM),
+                Text(
+                  plan.message,
+                  style: t.bodyMedium
+                      ?.copyWith(color: FitGenieTheme.textSecondary),
+                ),
+              ],
             ],
-            if (plan.message.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                plan.message,
-                style: const TextStyle(
-                    color: FitGenieTheme.textSecondary,
-                    fontSize: 13,
-                    height: 1.4),
-              ),
-            ],
-          ],
+          ),
         ),
       ),
       const SizedBox(height: 12),
@@ -316,22 +417,23 @@ class _CoachScreenState extends State<CoachScreen> {
           ),
         )
       else
-        for (final exercise in plan.exercises) ...[
-          _buildExerciseCard(exercise, isPro),
+        for (var i = 0; i < plan.exercises.length; i++) ...[
+          reveal(i + 1, _buildExerciseCard(plan.exercises[i], isPro)),
           const SizedBox(height: 10),
         ],
       if (!plan.restDay) ...[
         const SizedBox(height: 4),
         SizedBox(
           width: double.infinity,
-          child: FilledButton(
+          child: FilledButton.icon(
             onPressed: () => _startWorkout(plan),
+            icon: const Icon(Icons.play_arrow_rounded, size: 20),
             style: FilledButton.styleFrom(
               backgroundColor: FitGenieTheme.primary,
               foregroundColor: FitGenieTheme.onPrimary,
               minimumSize: const Size.fromHeight(52),
             ),
-            child: Text(AppStrings.get('coach_start')),
+            label: Text(AppStrings.get('coach_start')),
           ),
         ),
       ],
@@ -339,6 +441,7 @@ class _CoachScreenState extends State<CoachScreen> {
   }
 
   Widget _buildExerciseCard(CoachExercise exercise, bool isPro) {
+    final t = Theme.of(context).textTheme;
     final suggestion = _suggestions[exercise.name];
     final last = _last[exercise.name];
 
@@ -356,44 +459,39 @@ class _CoachScreenState extends State<CoachScreen> {
     }
 
     return FGCard(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(FitGenieTheme.spaceMD),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  exercise.name,
-                  style: const TextStyle(
-                      fontWeight: FontWeight.w700, fontSize: 14),
-                ),
+                child: Text(exercise.name, style: t.titleMedium),
               ),
               Text(
                 AppStrings.get('coach_sets_reps', params: {
                   'sets': '${exercise.sets}',
                   'reps': exercise.reps,
                 }),
-                style: const TextStyle(
-                    color: FitGenieTheme.primary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700),
+                style: t.labelLarge?.copyWith(
+                  color: FitGenieTheme.primary,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
               ),
             ],
           ),
           if (hint != null) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: FitGenieTheme.spaceXS),
             Text(
               hint,
-              style: const TextStyle(
-                  color: FitGenieTheme.textSecondary, fontSize: 12),
+              style: t.bodySmall?.copyWith(color: FitGenieTheme.textSecondary),
             ),
           ],
           if (exercise.notes != null && exercise.notes!.isNotEmpty) ...[
-            const SizedBox(height: 4),
+            const SizedBox(height: FitGenieTheme.spaceXS),
             Text(
               exercise.notes!,
-              style: const TextStyle(color: FitGenieTheme.muted, fontSize: 11),
+              style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
             ),
           ],
         ],

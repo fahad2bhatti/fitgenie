@@ -16,6 +16,7 @@ import 'meal_scanner_screen.dart';
 import 'exercise_library_screen.dart';
 import '../widgets/medical_disclaimer.dart';
 import '../widgets/genie_daily_sheet.dart';
+import 'workout_schedule_screen.dart';
 
 class DashboardScreen extends StatefulWidget {
   final String userId;
@@ -84,7 +85,9 @@ class _DashboardScreenState extends State<DashboardScreen>
     // outside the workout & scanner flows.
     BadgeService.instance.evaluate();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      Future<void>.delayed(const Duration(milliseconds: 800), () {
+      Future<void>.delayed(const Duration(milliseconds: 800), () async {
+        if (!mounted) return;
+        await WorkoutScheduleGate.maybeShow(context);
         if (!mounted) return;
         GenieDaily.maybeShow(context, userId: widget.userId);
       });

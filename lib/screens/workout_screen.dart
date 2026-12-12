@@ -24,6 +24,10 @@ import 'my_library_screen.dart';
 import 'workout_detail_screen.dart';
 import '../widgets/active_set_sheet.dart';
 import '../widgets/medical_disclaimer.dart';
+import '../widgets/pro_feature_header.dart';
+import 'top_lifts_screen.dart';
+import '../services/workout_schedule.dart';
+import 'workout_schedule_screen.dart';
 
 // ============================================================
 // 🏋️ MAIN WORKOUT SCREEN (HUB)
@@ -83,7 +87,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
             _buildQuickStartCard(),
             const SizedBox(height: 12),
             _buildWeekStrip(),
+            const SizedBox(height: 12),
+            WorkoutScheduleRow(onChanged: () => setState(() {})),
             const SizedBox(height: 14),
+            TopLiftsRow(userId: widget.userId),
+            const SizedBox(height: 12),
             _buildCoachCard(),
             const SizedBox(height: 26),
             _buildSectionLabel('', AppStrings.get('workout_muscle'), ''),
@@ -124,32 +132,18 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   // 1️⃣ QUICK START (AI)
   // ============================================================
   Widget _buildQuickStartCard() {
+    // workout-pro-look-v1
+    // Aaj ka plan hafte ke split se (WorkoutPlansData). AI coach neeche wale
+    // Coach card mein hai.
     final t = Theme.of(context).textTheme;
-    final todayInfo = WorkoutPlansData.getTodayInfo();
-    final isRestDay = todayInfo['tag'] == 'rest';
+    final todayInfo = WorkoutSchedule.todayInfo();
+    final plan = WorkoutSchedule.todaysPlan();
     final dayLabel =
         (todayInfo['day'] ?? AppStrings.get('workout_today')).toUpperCase();
     final ghost = dayLabel.length >= 3 ? dayLabel.substring(0, 3) : dayLabel;
 
-    void start() {
-      final plan = WorkoutPlansData.getTodaysPlan();
-      if (plan != null) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => ActiveWorkoutScreen(
-              userId: widget.userId,
-              workoutType: plan.category,
-              workoutTitle: plan.name,
-              plan: plan,
-            ),
-          ),
-        );
-      }
-    }
-
-    // Rest day: dark, shaant card
-    if (isRestDay) {
+    // Rest day (ya plan nahi): shaant card, koi dead Start button nahi.
+    if (todayInfo['tag'] == 'rest' || plan == null) {
       return FGCard(
         padding: const EdgeInsets.all(20),
         child: SizedBox(
@@ -170,6 +164,20 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     const TextStyle(color: FitGenieTheme.muted, fontSize: 13),
               ),
             ],
+          ),
+        ),
+      );
+    }
+
+    void start() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => ActiveWorkoutScreen(
+            userId: widget.userId,
+            workoutType: plan.category,
+            workoutTitle: plan.name,
+            plan: plan,
           ),
         ),
       );
@@ -219,7 +227,8 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      AppStrings.get('workout_ai_subtitle'),
+                      '${plan.totalExercises} ${AppStrings.get('label_exercises').toLowerCase()}'
+                      ' · ~${plan.estimatedMinutes} ${AppStrings.get('label_min').toLowerCase()}',
                       style: TextStyle(
                         color: FitGenieTheme.onPrimary.withValues(alpha: 0.85),
                         fontSize: 13,
@@ -230,7 +239,7 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     const SizedBox(height: 18),
                     Container(
                       padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 10),
+                          horizontal: 16, vertical: 12),
                       decoration: BoxDecoration(
                         color: FitGenieTheme.onPrimary,
                         borderRadius: BorderRadius.circular(30),
@@ -238,6 +247,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                       child: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          const Icon(Icons.play_arrow_rounded,
+                              size: 18, color: FitGenieTheme.primary),
+                          const SizedBox(width: 4),
                           Text(
                             AppStrings.get('workout_start').toUpperCase(),
                             style: const TextStyle(
@@ -501,75 +513,61 @@ class _WorkoutScreenState extends State<WorkoutScreen>
   // 🤖 SMART WORKOUT COACH
   // ============================================================
   Widget _buildCoachCard() {
-    final isPro = ProService.instance.isPro;
-    return FGCard(
-      onTap: () => Navigator.push(
-        context,
-        MaterialPageRoute(builder: (_) => CoachScreen(userId: widget.userId)),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 42,
-            height: 42,
-            decoration: BoxDecoration(
-              color: FitGenieTheme.ai.withValues(alpha: 0.14),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: const Icon(Icons.auto_awesome_rounded,
-                color: FitGenieTheme.ai, size: 22),
+    final t = Theme.of(context).textTheme;
+    return ListenableBuilder(
+      listenable: ProService.instance,
+      builder: (context, _) {
+        final isPro = ProService.instance.isPro;
+        final card = FGCard(
+          border: isPro
+              ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+              : null,
+          padding: const EdgeInsets.all(FitGenieTheme.spaceMD),
+          onTap: () => Navigator.push(
+            context,
+            MaterialPageRoute(
+                builder: (_) => CoachScreen(userId: widget.userId)),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          child: Row(
+            children: [
+              const Icon(Icons.auto_awesome_rounded,
+                  color: FitGenieTheme.ai, size: 24),
+              const SizedBox(width: FitGenieTheme.spaceMD),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Flexible(
-                      child: Text(
-                        AppStrings.get('coach_title'),
-                        style: Theme.of(context).textTheme.titleMedium,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                    if (!isPro) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: FitGenieTheme.primary.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Text(
-                          AppStrings.get('pro_badge'),
-                          style: const TextStyle(
-                            color: FitGenieTheme.primary,
-                            fontSize: 9,
-                            fontWeight: FontWeight.w800,
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            AppStrings.get('coach_title'),
+                            style: t.headlineSmall,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
                           ),
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: FitGenieTheme.spaceSM),
+                        const ProTag(),
+                      ],
+                    ),
+                    const SizedBox(height: FitGenieTheme.spaceXS),
+                    Text(
+                      AppStrings.get('coach_sub'),
+                      style: t.bodySmall?.copyWith(color: FitGenieTheme.muted),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  AppStrings.get('coach_sub'),
-                  style:
-                      const TextStyle(color: FitGenieTheme.muted, fontSize: 12),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ],
-            ),
+              ),
+              const Icon(Icons.chevron_right_rounded,
+                  size: 22, color: FitGenieTheme.muted),
+            ],
           ),
-          const Icon(Icons.chevron_right_rounded,
-              size: 22, color: FitGenieTheme.muted),
-        ],
-      ),
+        );
+        return isPro ? ProReveal(child: card) : card;
+      },
     );
   }
 
@@ -598,7 +596,11 @@ class _WorkoutScreenState extends State<WorkoutScreen>
         child: ListView.builder(
           scrollDirection: Axis.horizontal,
           itemCount: plans.length,
-          itemBuilder: (context, index) => _buildPlanCard(plans[index]),
+          // Ek baar halka entrance: pehle 4 cards stagger, baqi seedhe.
+          itemBuilder: (context, index) => ProReveal(
+            delayMs: index < 4 ? index * 70 : 0,
+            child: _buildPlanCard(plans[index]),
+          ),
         ),
       ),
     );
@@ -612,6 +614,9 @@ class _WorkoutScreenState extends State<WorkoutScreen>
       width: 200,
       margin: const EdgeInsets.only(right: 12),
       child: FGCard(
+        border: plan.isPremium && !locked
+            ? Border.all(color: FitGenieTheme.primary.withValues(alpha: 0.5))
+            : null,
         onTap: () {
           // Premium program: Pro nahi to paywall, warna normal plan screen
           if (locked) {
@@ -671,32 +676,16 @@ class _WorkoutScreenState extends State<WorkoutScreen>
                     ),
                     const Spacer(),
                     if (plan.isPremium)
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 7, vertical: 3),
-                        decoration: BoxDecoration(
-                          color: FitGenieTheme.primary,
-                          borderRadius: BorderRadius.circular(999),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            if (locked) ...[
-                              const Icon(Icons.lock_rounded,
-                                  size: 10, color: FitGenieTheme.onPrimary),
-                              const SizedBox(width: 3),
-                            ],
-                            Text(
-                              AppStrings.get('pro_badge'),
-                              style: const TextStyle(
-                                color: FitGenieTheme.onPrimary,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                                letterSpacing: 0.8,
-                              ),
-                            ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          if (locked) ...[
+                            const Icon(Icons.lock_outline_rounded,
+                                size: 14, color: FitGenieTheme.muted),
+                            const SizedBox(width: 4),
                           ],
-                        ),
+                          const ProTag(compact: true),
+                        ],
                       ),
                   ],
                 ),
