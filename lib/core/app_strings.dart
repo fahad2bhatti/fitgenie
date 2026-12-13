@@ -347,8 +347,7 @@ class AppStrings {
     'pro_cancelled': 'Purchase cancelled.',
     'pro_active': 'Your Pro subscription is active.',
     'pro_no_restore': 'No active purchase was found for this account.',
-    'pro_terms':
-        'Subscriptions renew automatically until canceled in Google Play. You can manage or cancel them in Play Store settings.',
+    'pro_terms': 'Payment is charged to your Google Play account.',
     'pro_restore_done': 'Purchases restored.',
     'pro_badge': 'PRO',
     'pro_upgrade_cta': 'Upgrade to Pro',
@@ -727,7 +726,7 @@ class AppStrings {
     'profile_disconnect_googlefit': 'Disconnect Google Fit',
     'profile_connect_googlefit': 'Connect Google Fit',
     'profile_delete_account_warning':
-        'This will permanently delete your account and ALL data including:\n\n• Workouts & custom plans\n• Nutrition logs & saved meals\n• Profile & goals\n• AI chat history\n\nThis action CANNOT be undone.',
+        'This will permanently delete your account and ALL data including:\n\n• Workouts & custom plans\n• Nutrition logs & saved meals\n• Profile & goals\n• AI chat history\n\nA Pro subscription does NOT cancel with the account. Cancel it in Google Play first.\n\nThis action CANNOT be undone.',
     'profile_relogin_required':
         'Please logout and login again, then try deleting.',
     'profile_delete_account_error': 'Error deleting account. Please try again.',
@@ -1084,6 +1083,23 @@ class AppStrings {
     'pro_save_badge': 'Save {percent}%',
     'pro_trial_badge': '{count}-day free trial',
     'pro_trial_badge_short': 'Free trial',
+    'pro_trial_then_price': '{count}-day free trial, then {price} {period}',
+    'pro_trial_then_price_short': 'Free trial, then {price} {period}',
+    'pro_renew_note':
+        'Auto-renews until canceled · Cancel anytime in Google Play',
+    'pro_restore_offline':
+        'Could not reach Google Play. Check your internet and try again.',
+    'pro_connect_failed':
+        'Google Play is not connected yet. Check your internet and tap Retry.',
+    'pro_err_declined': 'Payment was declined. Try another payment method.',
+    'pro_err_already_owned':
+        'This Google account already has Pro. Use Restore purchases.',
+    'pro_err_billing':
+        'Google Play billing is not available on this device. Update Play Store and try again.',
+    'pro_err_generic': 'Purchase could not be completed. Please try again.',
+    'pro_billing_issue':
+        'Payment failed. Update your card in Google Play to keep Pro active.',
+    'profile_manage_subscription': 'Manage subscription',
     'pro_terms_link': 'Terms of Service',
     'pro_privacy_link': 'Privacy Policy',
     'pro_and': ' and ',
@@ -1634,8 +1650,7 @@ class AppStrings {
     'pro_cancelled': 'Purchase cancel ho gayi.',
     'pro_active': 'Aapki Pro subscription active hai.',
     'pro_no_restore': 'Is account ke liye koi active purchase nahi mili.',
-    'pro_terms':
-        'Subscription khud renew hoti rahegi jab tak Google Play mein cancel na karein. Play Store settings se manage ya cancel karein.',
+    'pro_terms': 'Payment aapke Google Play account se hoti hai.',
     'pro_restore_done': 'Purchases restore ho gayin.',
     'pro_badge': 'PRO',
     'pro_upgrade_cta': 'Pro lein',
@@ -2019,7 +2034,7 @@ class AppStrings {
     'profile_disconnect_googlefit': 'Google Fit Disconnect Karein',
     'profile_connect_googlefit': 'Google Fit Connect Karein',
     'profile_delete_account_warning':
-        'Ye aapka account aur TAMAM data hamesha ke liye delete kar dega, jisme shamil hai:\n\n• Workouts & custom plans\n• Nutrition logs & saved meals\n• Profile & goals\n• AI chat history\n\nYe action wapis NAHI ho sakta.',
+        'Ye aapka account aur TAMAM data hamesha ke liye delete kar dega, jisme shamil hai:\n\n• Workouts & custom plans\n• Nutrition logs & saved meals\n• Profile & goals\n• AI chat history\n\nPro subscription account ke saath cancel NAHI hoti. Pehle Google Play se cancel karein.\n\nYe action wapis NAHI ho sakta.',
     'profile_relogin_required':
         'Please logout karke dobara login karein, phir delete try karein.',
     'profile_delete_account_error':
@@ -2389,6 +2404,24 @@ class AppStrings {
     'pro_save_badge': '{percent}% bachat',
     'pro_trial_badge': '{count} din free trial',
     'pro_trial_badge_short': 'Free trial',
+    'pro_trial_then_price': '{count} din free trial, phir {price} {period}',
+    'pro_trial_then_price_short': 'Free trial, phir {price} {period}',
+    'pro_renew_note':
+        'Cancel na karein to khud renew hoga · Google Play se kabhi bhi cancel karein',
+    'pro_restore_offline':
+        'Google Play se rabta nahi ho saka. Internet check karke dobara try karein.',
+    'pro_connect_failed':
+        'Google Play abhi connect nahi hua. Internet check karke Retry dabayein.',
+    'pro_err_declined':
+        'Payment decline ho gayi. Koi doosra payment method try karein.',
+    'pro_err_already_owned':
+        'Is Google account par Pro pehle se hai. Restore purchases dabayein.',
+    'pro_err_billing':
+        'Is device par Google Play billing available nahi hai. Play Store update karke try karein.',
+    'pro_err_generic': 'Purchase mukammal nahi hui. Dobara try karein.',
+    'pro_billing_issue':
+        'Payment fail hui. Pro active rakhne ke liye Google Play mein card update karein.',
+    'profile_manage_subscription': 'Subscription manage karein',
     'pro_terms_link': 'Terms of Service',
     'pro_privacy_link': 'Privacy Policy',
     'pro_and': ' aur ',

@@ -26,6 +26,10 @@ class _PaywallScreenState extends State<PaywallScreen> {
 
   bool _loading = true;
   bool _restoring = false;
+
+  /// Set when the store login could not be restored, so the button asks for a
+  /// retry instead of silently doing nothing.
+  bool _identityBlocked = false;
   OfferingsError _error = OfferingsError.none;
   Offerings? _offerings;
   Package? _selected;
@@ -126,19 +130,41 @@ class _PaywallScreenState extends State<PaywallScreen> {
   }
 
   /// Trial label only when the store product really has an introductory offer.
+  /// Play policy needs the price charged after the trial on the same line.
   String? _trialLabel(Package p) {
     final intro = ProService.trialOfferOf(p);
     if (intro == null) return null;
+    final period = p.packageType == PackageType.annual
+        ? AppStrings.get('pro_per_year')
+        : AppStrings.get('pro_per_month');
+    final price = p.storeProduct.priceString;
     if (intro.periodUnit == PeriodUnit.day && intro.periodNumberOfUnits > 0) {
-      return AppStrings.get('pro_trial_badge',
-          params: {'count': '${intro.periodNumberOfUnits}'});
+      return AppStrings.get('pro_trial_then_price', params: {
+        'count': '${intro.periodNumberOfUnits}',
+        'price': price,
+        'period': period,
+      });
     }
-    return AppStrings.get('pro_trial_badge_short');
+    return AppStrings.get('pro_trial_then_price_short',
+        params: {'price': price, 'period': period});
   }
 
   Future<void> _purchase() async {
     final pkg = _selected;
-    if (pkg == null || _pro.isBusy || !_pro.canPurchase) return;
+    if (pkg == null || _pro.isBusy) return;
+
+    if (!_pro.canPurchase) {
+      // The store login may have failed at startup; try once before giving up
+      // so the button never does nothing without telling the user.
+      final ready = await _pro.retryIdentity();
+      if (!mounted) return;
+      if (!ready) {
+        setState(() => _identityBlocked = true);
+        AppSnackbar.showError(context, AppStrings.get('pro_connect_failed'));
+        return;
+      }
+      setState(() => _identityBlocked = false);
+    }
 
     final outcome = await _pro.purchase(pkg);
     if (!mounted) return;
@@ -151,13 +177,39 @@ class _PaywallScreenState extends State<PaywallScreen> {
         AppSnackbar.showInfo(context, AppStrings.get('pro_pending'));
       case PurchaseOutcome.cancelled:
         AppSnackbar.showInfo(context, AppStrings.get('pro_cancelled'));
-      case PurchaseOutcome.failed:
+      case PurchaseOutcome.network:
         AppSnackbar.showError(context, AppStrings.get('pro_network_error'));
+      case PurchaseOutcome.declined:
+        AppSnackbar.showError(context, AppStrings.get('pro_err_declined'));
+      case PurchaseOutcome.alreadyOwned:
+        AppSnackbar.showInfo(context, AppStrings.get('pro_err_already_owned'));
+      case PurchaseOutcome.billingUnavailable:
+        AppSnackbar.showError(context, AppStrings.get('pro_err_billing'));
+      case PurchaseOutcome.failed:
+        AppSnackbar.showError(context, AppStrings.get('pro_err_generic'));
     }
   }
 
+  /// Second chance for the store login; reloads the plans when it works.
+  Future<void> _retryConnect() async {
+    final ready = await _pro.retryIdentity();
+    if (!mounted) return;
+    if (!ready) {
+      AppSnackbar.showError(context, AppStrings.get('pro_connect_failed'));
+      return;
+    }
+    setState(() => _identityBlocked = false);
+    await _load();
+  }
+
   Future<void> _restore() async {
-    if (_restoring || _pro.isBusy || !_pro.canPurchase) return;
+    if (_restoring || _pro.isBusy) return;
+    // restorePurchases() returns at once when the store is not linked, which
+    // used to surface as "no purchases found". Say what is really wrong.
+    if (!_pro.canPurchase) {
+      AppSnackbar.showError(context, AppStrings.get('pro_restore_offline'));
+      return;
+    }
     setState(() => _restoring = true);
     try {
       await _pro.restorePurchases();
@@ -424,7 +476,9 @@ class _PaywallScreenState extends State<PaywallScreen> {
           SizedBox(
             width: double.infinity,
             child: FilledButton(
-              onPressed: _pro.isBusy ? null : _purchase,
+              onPressed: _pro.isBusy
+                  ? null
+                  : (_identityBlocked ? _retryConnect : _purchase),
               style: FilledButton.styleFrom(
                 backgroundColor: FitGenieTheme.primary,
                 foregroundColor: FitGenieTheme.onPrimary,
@@ -445,13 +499,26 @@ class _PaywallScreenState extends State<PaywallScreen> {
                       ),
                     )
                   : Text(
-                      AppStrings.get('pro_continue'),
+                      AppStrings.get(
+                          _identityBlocked ? 'pro_retry' : 'pro_continue'),
                       style: const TextStyle(
                           fontSize: 16, fontWeight: FontWeight.w700),
                     ),
             ),
           ),
           const SizedBox(height: 8),
+          Center(
+            child: Text(
+              AppStrings.get('pro_renew_note'),
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                color: FitGenieTheme.muted,
+                fontSize: 11,
+                height: 1.4,
+              ),
+            ),
+          ),
+          const SizedBox(height: 4),
           Center(
             child: TextButton(
               onPressed: (_restoring || _pro.isBusy) ? null : _restore,
