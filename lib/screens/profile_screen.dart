@@ -697,6 +697,35 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ),
             if (isPro) ...[
+              if (pro.hasBillingIssue) ...[
+                const SizedBox(height: 8),
+                Container(
+                  width: double.infinity,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: FitGenieTheme.error.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(FitGenieTheme.radiusMD),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.credit_card_off_rounded,
+                          size: 16, color: FitGenieTheme.error),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          AppStrings.get('pro_billing_issue'),
+                          style: const TextStyle(
+                            color: FitGenieTheme.error,
+                            fontSize: 11,
+                            height: 1.4,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 8),
               SizedBox(
                 width: double.infinity,
@@ -1153,9 +1182,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ),
           ],
         ),
-        content: Text(
-          AppStrings.get('profile_delete_account_warning'),
-          style: TextStyle(color: Colors.white70, height: 1.5),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              AppStrings.get('profile_delete_account_warning'),
+              style: TextStyle(color: Colors.white70, height: 1.5),
+            ),
+            // Pro billing is separate from the account, so give the user the
+            // Play Store page before they delete it.
+            if (ProService.instance.isPro) ...[
+              const SizedBox(height: 12),
+              TextButton.icon(
+                onPressed: _openManageSubscription,
+                icon: const Icon(Icons.open_in_new_rounded, size: 16),
+                label: Text(AppStrings.get('profile_manage_subscription')),
+                style: TextButton.styleFrom(
+                  foregroundColor: FitGenieTheme.primary,
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, 36),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+              ),
+            ],
+          ],
         ),
         actions: [
           TextButton(

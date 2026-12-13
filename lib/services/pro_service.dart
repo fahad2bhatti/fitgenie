@@ -11,7 +11,26 @@ import 'package:purchases_flutter/purchases_flutter.dart';
 
 /// Result of a purchase attempt, mapped from RevenueCat error codes so the UI
 /// never has to know the SDK's exception types.
-enum PurchaseOutcome { success, pending, cancelled, failed }
+enum PurchaseOutcome {
+  success,
+  pending,
+  cancelled,
+
+  /// Store unreachable: offline, timeout, or DNS blocked.
+  network,
+
+  /// Payment declined or the user is not allowed to pay.
+  declined,
+
+  /// This Google account already owns the subscription.
+  alreadyOwned,
+
+  /// Play Billing is unavailable or misconfigured on this device.
+  billingUnavailable,
+
+  /// Anything else.
+  failed,
+}
 
 /// Why an offerings request did not produce a usable plan list. The paywall
 /// must not show "check your internet" for a store-side configuration gap.
@@ -96,6 +115,11 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
     }
     return null;
   }
+
+  /// True when the store reported a payment problem on the active plan
+  /// (Play keeps Pro alive during the grace period). The profile shows a small
+  /// banner so the user can fix the payment method before Pro ends.
+  bool get hasBillingIssue => entitlement?.billingIssueDetectedAt != null;
 
   /// True when the active store product looks like the yearly plan.
   bool get isYearlyPlan {
@@ -205,6 +229,30 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
     if (_identitySynced) await refresh();
   }
 
+  /// Re-runs the RevenueCat login for the signed-in user. Called when the
+  /// paywall opens but [canPurchase] is false, so a failed startup login does
+  /// not leave a purchase button that does nothing.
+  Future<bool> retryIdentity() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return false;
+    await initialize();
+    if (!_configured) return false;
+    if (_uid != user.uid) {
+      await identify(user);
+      return canPurchase;
+    }
+    try {
+      final result = await Purchases.logIn(user.uid);
+      if (_uid != user.uid) return false;
+      _identitySynced = true;
+      _applyCustomerInfo(result.customerInfo);
+      return true;
+    } catch (error) {
+      debugPrint('RevenueCat retry login failed: $error');
+      return false;
+    }
+  }
+
   Future<Offerings?> getOfferings() async => (await fetchOfferings()).offerings;
 
   /// Like [getOfferings] but tells the UI *why* there is nothing to show.
@@ -239,23 +287,47 @@ class ProService extends ChangeNotifier with WidgetsBindingObserver {
       await _syncSubscriptionWithWorker(retryUntilActive: true);
       return _isPro ? PurchaseOutcome.success : PurchaseOutcome.pending;
     } on PlatformException catch (error) {
-      switch (PurchasesErrorHelper.getErrorCode(error)) {
-        case PurchasesErrorCode.purchaseCancelledError:
-          return PurchaseOutcome.cancelled;
-        case PurchasesErrorCode.paymentPendingError:
-          _pending = true;
-          return PurchaseOutcome.pending;
-        default:
-          debugPrint(
-              'RevenueCat purchase failed: ${error.code} ${error.message}');
-          return PurchaseOutcome.failed;
+      final outcome = _outcomeFor(PurchasesErrorHelper.getErrorCode(error));
+      if (outcome == PurchaseOutcome.pending) _pending = true;
+      if (outcome != PurchaseOutcome.cancelled) {
+        debugPrint(
+            'RevenueCat purchase failed: ${error.code} ${error.message}');
       }
+      return outcome;
     } catch (error) {
       debugPrint('RevenueCat purchase failed: $error');
       return PurchaseOutcome.failed;
     } finally {
       _busy = false;
       notifyListeners();
+    }
+  }
+
+  /// Maps store errors to outcomes the paywall can explain to the user.
+  static PurchaseOutcome _outcomeFor(PurchasesErrorCode code) {
+    switch (code) {
+      case PurchasesErrorCode.purchaseCancelledError:
+        return PurchaseOutcome.cancelled;
+      case PurchasesErrorCode.paymentPendingError:
+        return PurchaseOutcome.pending;
+      case PurchasesErrorCode.networkError:
+      case PurchasesErrorCode.offlineConnectionError:
+      case PurchasesErrorCode.productRequestTimeout:
+      case PurchasesErrorCode.apiEndpointBlocked:
+        return PurchaseOutcome.network;
+      case PurchasesErrorCode.productAlreadyPurchasedError:
+      case PurchasesErrorCode.receiptAlreadyInUseError:
+      case PurchasesErrorCode.receiptInUseByOtherSubscriberError:
+        return PurchaseOutcome.alreadyOwned;
+      case PurchasesErrorCode.purchaseNotAllowedError:
+      case PurchasesErrorCode.ineligibleError:
+        return PurchaseOutcome.declined;
+      case PurchasesErrorCode.storeProblemError:
+      case PurchasesErrorCode.configurationError:
+      case PurchasesErrorCode.insufficientPermissionsError:
+        return PurchaseOutcome.billingUnavailable;
+      default:
+        return PurchaseOutcome.failed;
     }
   }
 

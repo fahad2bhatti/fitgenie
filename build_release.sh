@@ -70,8 +70,8 @@ if [ -n "${REVENUECAT_ANDROID_API_KEY:-}" ]; then
   DEFINE="--dart-define=REVENUECAT_ANDROID_API_KEY=$REVENUECAT_ANDROID_API_KEY"
   ok "RevenueCat SDK key mil gayi"
 else
-  echo "⚠️  REVENUECAT_ANDROID_API_KEY set nahi hai — is bundle mein Pro purchases disabled honge."
-  echo "   Export karke chalao: REVENUECAT_ANDROID_API_KEY=... ./build_release.sh"
+  fail "REVENUECAT_ANDROID_API_KEY set nahi hai. Bina key ke Pro khareeda nahi ja sakta, is liye release nahi banai jati.
+   Chalao: REVENUECAT_ANDROID_API_KEY=... ./build_release.sh"
 fi
 
 # 5) build
