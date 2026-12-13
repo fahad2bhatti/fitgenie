@@ -18,6 +18,7 @@ import '../services/step_counter_service.dart';
 import '../widgets/app_snackbar.dart';
 import '../core/app_strings.dart';
 import '../widgets/language_selector_dialog.dart';
+import 'breathing_intro.dart';
 import 'notification_settings_screen.dart';
 import 'paywall_screen.dart';
 
@@ -65,6 +66,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   bool _isLoading = true;
   bool _isUploadingPhoto = false;
+  bool _breathingIntro = BreathingIntroPrefs.enabled;
 
   @override
   void initState() {
@@ -72,6 +74,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _loadUserData();
     _checkGoogleFitStatus();
     _loadProPrices();
+  }
+
+  Future<void> _setBreathingIntro(bool value) async {
+    setState(() => _breathingIntro = value);
+    await BreathingIntroPrefs.setEnabled(value);
   }
 
   /// Free users see the real store prices under the Pro card. Offerings are
@@ -1091,6 +1098,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             },
           ),
           const Divider(height: 1),
+          _switchRow(
+            AppStrings.get('breathing_intro_toggle'),
+            _breathingIntro,
+            _setBreathingIntro,
+          ),
+          const Divider(height: 1),
           _settingsRow(
             AppStrings.get('profile_language'),
             AppStrings.get('profile_language_sub'),
@@ -1101,6 +1114,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             AppStrings.get('profile_about'),
             AppStrings.get('profile_app_info'),
             _showAboutDialog,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _switchRow(String title, bool value, ValueChanged<bool> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          Switch(
+            value: value,
+            onChanged: onChanged,
+            activeThumbColor: FitGenieTheme.primary,
           ),
         ],
       ),
