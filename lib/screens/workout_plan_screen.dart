@@ -8,6 +8,7 @@ import '../widgets/fg_card.dart';
 import '../data/workout_plans_data.dart';
 import '../data/exercise_data.dart';
 import '../services/pro_service.dart';
+import 'breathing_intro.dart';
 import 'paywall_screen.dart';
 import 'workout_screen.dart' show ActiveWorkoutScreen;
 
@@ -108,6 +109,30 @@ class _WorkoutPlanScreenState extends State<WorkoutPlanScreen> {
         ],
       ),
     );
+  }
+
+  /// Breathing intro khatam ya skip: din mark karo aur workout kholo.
+  /// pushReplacement se Back workout se plan screen par aata hai.
+  void _startAfterBreathing() {
+    BreathingIntroPrefs.markShown();
+    if (!mounted) return;
+    _openActiveWorkout(replace: true);
+  }
+
+  void _openActiveWorkout({required bool replace}) {
+    final route = MaterialPageRoute(
+      builder: (context) => ActiveWorkoutScreen(
+        userId: widget.userId,
+        workoutType: _resolveWorkoutTypeForTracker(),
+        workoutTitle: widget.plan.name,
+        plan: widget.plan,
+      ),
+    );
+    if (replace) {
+      Navigator.pushReplacement(context, route);
+    } else {
+      Navigator.push(context, route);
+    }
   }
 
   // ============================================================
@@ -332,17 +357,17 @@ class _WorkoutPlanScreenState extends State<WorkoutPlanScreen> {
             );
             return;
           }
-          Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (context) => ActiveWorkoutScreen(
-                userId: widget.userId,
-                workoutType: _resolveWorkoutTypeForTracker(),
-                workoutTitle: widget.plan.name,
-                plan: widget.plan,
+          if (BreathingIntroPrefs.enabled && !BreathingIntroPrefs.shownToday) {
+            // Guided plan: pehle breathing intro, phir workout.
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => BreathingIntro(onDone: _startAfterBreathing),
               ),
-            ),
-          );
+            );
+            return;
+          }
+          _openActiveWorkout(replace: false);
         },
         icon: const Icon(Icons.play_arrow, color: Colors.white),
         label: Text(
